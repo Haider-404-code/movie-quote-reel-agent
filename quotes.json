@@ -1,0 +1,426 @@
+[
+  {
+    "movie": "The Perks of Being a Wallflower",
+    "year": 2012,
+    "character": "Charlie",
+    "quote": "We accept the love we think we deserve.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": true,
+    "caption": "A shy freshman finds his first real friends and starts to face what he's been carrying. A gentle, honest coming-of-age film. Ever settled for less than you deserve?",
+    "hashtags": [
+      "#perksofbeingawallflower",
+      "#comingofage"
+    ],
+    "skipped": true
+  },
+  {
+    "movie": "Titanic",
+    "year": 1997,
+    "character": "Rose",
+    "quote": "I'll never let go, Jack.",
+    "mood": "heartbreak",
+    "confidence": "high",
+    "used": true,
+    "caption": "Two people from different worlds fall in love aboard the famous ship's voyage. Still one of the most heartbreaking love stories ever filmed. Who's your Jack?",
+    "hashtags": [
+      "#titanic",
+      "#lovestory"
+    ],
+    "skipped": true
+  },
+  {
+    "movie": "Inside Out",
+    "year": 2015,
+    "character": "Bing Bong",
+    "quote": "Take her to the moon for me.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": true,
+    "caption": "A young girl's emotions guide her through a big move and a hard year, in a story that's secretly about growing up. Cry about it, we won't tell.",
+    "hashtags": [
+      "#insideout",
+      "#pixar"
+    ]
+  },
+  {
+    "movie": "Up",
+    "year": 2009,
+    "character": "Ellie",
+    "quote": "Thanks for the adventure. Now go have a new one.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": false,
+    "caption": "A lonely old man ties thousands of balloons to his house and sets off on a journey he's dreamed about for years. Sometimes moving on is the bravest part.",
+    "hashtags": [
+      "#up",
+      "#pixar"
+    ]
+  },
+  {
+    "movie": "Avengers: Endgame",
+    "year": 2019,
+    "character": "Morgan Stark",
+    "quote": "I love you 3000.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": false,
+    "caption": "The heroes make one last attempt to undo a devastating loss. A massive finale that's really about love and sacrifice. Who do you love 3000?",
+    "hashtags": [
+      "#avengersendgame",
+      "#marvel"
+    ]
+  },
+  {
+    "movie": "Good Will Hunting",
+    "year": 1997,
+    "character": "Sean Maguire",
+    "quote": "It's not your fault.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": false,
+    "caption": "A gifted young man with a rough past meets a therapist who refuses to give up on him. Some people need to hear this today. Consider this your sign.",
+    "hashtags": [
+      "#goodwillhunting",
+      "#mentalhealth"
+    ]
+  },
+  {
+    "movie": "Eternal Sunshine of the Spotless Mind",
+    "year": 2004,
+    "character": "Clementine",
+    "quote": "I could die right now, Joel. I'm just exactly where I want to be.",
+    "mood": "heartbreak",
+    "confidence": "high",
+    "used": false,
+    "caption": "After a painful breakup, two people try to erase each other from their memories. A strange, beautiful film about love and loss. Would you erase them?",
+    "hashtags": [
+      "#eternalsunshine",
+      "#heartbreak"
+    ],
+    "music_folder": "mystery"
+  },
+  {
+    "movie": "The Notebook",
+    "year": 2004,
+    "character": "Noah",
+    "quote": "If you're a bird, I'm a bird.",
+    "mood": "heartbreak",
+    "confidence": "high",
+    "used": false,
+    "caption": "A summer romance between two teens from different backgrounds that echoes across a lifetime. The ultimate comfort-cry movie. Tag your person.",
+    "hashtags": [
+      "#thenotebook",
+      "#romance"
+    ]
+  },
+  {
+    "movie": "The Fault in Our Stars",
+    "year": 2014,
+    "character": "Hazel Grace",
+    "quote": "Some infinities are bigger than other infinities.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": false,
+    "caption": "Two teenagers meet in a support group and fall for each other while facing hard truths. Keep tissues nearby. Small moments can feel like forever.",
+    "hashtags": [
+      "#thefaultinourstars",
+      "#tfios"
+    ]
+  },
+  {
+    "movie": "Twilight",
+    "year": 2008,
+    "character": "Edward Cullen",
+    "quote": "You are my life now.",
+    "mood": "heartbreak",
+    "confidence": "medium",
+    "used": false,
+    "caption": "A new girl in a rainy town falls for a mysterious boy with a big secret. A teen-romance classic that defined a generation's crushes. Team Edward or not?",
+    "hashtags": [
+      "#twilight",
+      "#teamedward"
+    ]
+  },
+  {
+    "movie": "Cast Away",
+    "year": 2000,
+    "character": "Chuck Noland",
+    "quote": "I know what I have to do now. I've got to keep breathing.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A man stranded alone on a remote island fights to survive and hold on to hope. For anyone just getting through the week, keep breathing.",
+    "hashtags": [
+      "#castaway",
+      "#tomhanks"
+    ]
+  },
+  {
+    "movie": "Interstellar",
+    "year": 2014,
+    "character": "Brand",
+    "quote": "Love is the one thing that transcends time and space.",
+    "mood": "sad",
+    "confidence": "high",
+    "used": false,
+    "caption": "Astronauts travel through a wormhole to save humanity, while a father promises his daughter he'll return. A space epic that's really about love.",
+    "hashtags": [
+      "#interstellar",
+      "#christophernolan"
+    ]
+  },
+  {
+    "movie": "Harry Potter and the Prisoner of Azkaban",
+    "year": 2004,
+    "character": "Dumbledore",
+    "quote": "Happiness can be found even in the darkest of times, if one only remembers to turn on the light.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "Harry's third year at Hogwarts brings a dangerous escaped prisoner and darker secrets. A reminder for the rough days: turn on the light.",
+    "hashtags": [
+      "#harrypotter",
+      "#hogwarts"
+    ]
+  },
+  {
+    "movie": "Harry Potter and the Sorcerer's Stone",
+    "year": 2001,
+    "character": "Dumbledore",
+    "quote": "It does not do to dwell on dreams and forget to live.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "An orphaned boy learns he's a wizard and steps into a magical new world. Stop scrolling and live a little today.",
+    "hashtags": [
+      "#harrypotter",
+      "#hogwarts"
+    ]
+  },
+  {
+    "movie": "Avengers: Infinity War",
+    "year": 2018,
+    "character": "Peter Parker",
+    "quote": "I don't feel so good.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "The Avengers face their biggest threat yet in a film that changed superhero movies forever. Me on Monday mornings, honestly.",
+    "hashtags": [
+      "#infinitywar",
+      "#spiderman"
+    ]
+  },
+  {
+    "movie": "Mean Girls",
+    "year": 2004,
+    "character": "Damian",
+    "quote": "She doesn't even go here!",
+    "mood": "funny",
+    "confidence": "high",
+    "used": false,
+    "caption": "A new student learns the unwritten rules of high school's most powerful clique. Quotable from start to finish. Who's your 'doesn't even go here' person?",
+    "hashtags": [
+      "#meangirls",
+      "#cadyheron"
+    ]
+  },
+  {
+    "movie": "Mean Girls",
+    "year": 2004,
+    "character": "Karen",
+    "quote": "On Wednesdays, we wear pink.",
+    "mood": "funny",
+    "confidence": "high",
+    "used": false,
+    "caption": "The ultimate high school comedy about cliques, rumors and fitting in. It's Wednesday, you know what to do.",
+    "hashtags": [
+      "#meangirls",
+      "#onwednesdays"
+    ]
+  },
+  {
+    "movie": "Legally Blonde",
+    "year": 2001,
+    "character": "Elle Woods",
+    "quote": "What, like it's hard?",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A fashion-loving sorority girl follows her ex to law school and proves everyone wrong. Your sign to chase that goal. Don't let anyone underestimate you.",
+    "hashtags": [
+      "#legallyblonde",
+      "#ellewoods"
+    ]
+  },
+  {
+    "movie": "The Devil Wears Prada",
+    "year": 2006,
+    "character": "Miranda Priestly",
+    "quote": "Details of your incompetence do not interest me.",
+    "mood": "funny",
+    "confidence": "high",
+    "used": false,
+    "caption": "A young assistant survives a year working for the most feared boss in fashion. If your boss had a catchphrase, this would be it.",
+    "hashtags": [
+      "#devilwearsprada",
+      "#workmemes"
+    ]
+  },
+  {
+    "movie": "Barbie",
+    "year": 2023,
+    "character": "Barbie",
+    "quote": "Do you guys ever think about dying?",
+    "mood": "funny",
+    "confidence": "high",
+    "used": false,
+    "caption": "Barbie leaves Barbieland and discovers the real world is more complicated than she expected. Funny, odd and surprisingly deep. We all have these thoughts at 3am.",
+    "hashtags": [
+      "#barbie",
+      "#barbiemovie"
+    ]
+  },
+  {
+    "movie": "Everything Everywhere All at Once",
+    "year": 2022,
+    "character": "Waymond",
+    "quote": "Please, be kind. Especially when we don't know what's going on.",
+    "mood": "relatable",
+    "confidence": "medium",
+    "used": false,
+    "caption": "An overwhelmed laundromat owner is pulled into a wild adventure across the multiverse. A chaotic, emotional film about family. A reminder to be kind.",
+    "hashtags": [
+      "#everythingeverywhere",
+      "#bekind"
+    ]
+  },
+  {
+    "movie": "The Pursuit of Happyness",
+    "year": 2006,
+    "character": "Chris Gardner",
+    "quote": "You got a dream, you gotta protect it.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A struggling father fights through hard times to build a better life for his son. Based on a true story. Don't let anyone talk you out of your dream.",
+    "hashtags": [
+      "#pursuitofhappyness",
+      "#motivation"
+    ]
+  },
+  {
+    "movie": "Ferris Bueller's Day Off",
+    "year": 1986,
+    "character": "Ferris Bueller",
+    "quote": "Life moves pretty fast. If you don't stop and look around once in a while, you could miss it.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A charming teen skips school for the best day of his life. An old classic that still hits. Take a breath and look around today.",
+    "hashtags": [
+      "#ferrisbueller",
+      "#classicmovies"
+    ]
+  },
+  {
+    "movie": "The Breakfast Club",
+    "year": 1985,
+    "character": "Andrew Clark",
+    "quote": "We're all pretty bizarre. Some of us are just better at hiding it, that's all.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "Five very different students spend a Saturday in detention and end up understanding each other. Everyone is a little weird, and that's okay.",
+    "hashtags": [
+      "#thebreakfastclub",
+      "#80smovies"
+    ]
+  },
+  {
+    "movie": "Kung Fu Panda",
+    "year": 2008,
+    "character": "Oogway",
+    "quote": "Yesterday is history, tomorrow is a mystery, but today is a gift. That is why it is called the present.",
+    "mood": "relatable",
+    "confidence": "medium",
+    "used": false,
+    "caption": "A clumsy, noodle-loving panda is unexpectedly chosen to become a legendary warrior. A feel-good animated movie with real wisdom. Stop overthinking tomorrow.",
+    "hashtags": [
+      "#kungfupanda",
+      "#wisdom"
+    ]
+  },
+  {
+    "movie": "Frozen",
+    "year": 2013,
+    "character": "Olaf",
+    "quote": "Some people are worth melting for.",
+    "mood": "heartbreak",
+    "confidence": "high",
+    "used": false,
+    "caption": "Two sisters, a frozen kingdom and a snowman who loves warm hugs. A story about love between family. Who's worth melting for?",
+    "hashtags": [
+      "#frozen",
+      "#olaf"
+    ]
+  },
+  {
+    "movie": "Ratatouille",
+    "year": 2007,
+    "character": "Anton Ego",
+    "quote": "Not everyone can become a great artist, but a great artist can come from anywhere.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A rat with a dream of becoming a chef teams up with a young kitchen worker in Paris. For everyone who feels like an outsider.",
+    "hashtags": [
+      "#ratatouille",
+      "#pixar"
+    ]
+  },
+  {
+    "movie": "Dune",
+    "year": 2021,
+    "character": "Paul Atreides",
+    "quote": "Fear is the mind-killer.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A young heir takes on a dangerous future on a desert planet. A huge sci-fi epic. Overthinking is the real enemy.",
+    "hashtags": [
+      "#dune",
+      "#scifi"
+    ],
+    "music_folder": "mystery"
+  },
+  {
+    "movie": "Forrest Gump",
+    "year": 1994,
+    "character": "Forrest Gump",
+    "quote": "Life is like a box of chocolates. You never know what you're gonna get.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "A kind-hearted man lives through decades of history in a gentle, funny and moving story. Life is unpredictable, and that's the point.",
+    "hashtags": [
+      "#forrestgump",
+      "#classicmovies"
+    ]
+  },
+  {
+    "movie": "Dead Poets Society",
+    "year": 1989,
+    "character": "John Keating",
+    "quote": "Carpe diem. Seize the day, boys. Make your lives extraordinary.",
+    "mood": "relatable",
+    "confidence": "high",
+    "used": false,
+    "caption": "An inspiring teacher at a strict school encourages his students to think for themselves. Your sign to do something extraordinary today.",
+    "hashtags": [
+      "#deadpoetssociety",
+      "#carpediem"
+    ]
+  }
+]

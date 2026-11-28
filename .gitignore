@@ -1,0 +1,13 @@
+# Secrets
+.env
+*.env
+# Generated files
+output/
+__pycache__/
+*.pyc
+# Music is not published: tracks have their own licenses
+music/
+# OS files
+.DS_Store
+Thumbs.db
+.vscode/
