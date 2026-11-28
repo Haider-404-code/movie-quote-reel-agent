@@ -71,3 +71,6 @@ Movie posters and quotes belong to their respective rights holders and are used 
 - Scheduled daily posting and a post log
 - Analytics on which moods perform best
 - A web version that generates a downloadable reel from a movie name
+- Example image of reel
+- <img width="616" height="326" alt="image" src="https://github.com/user-attachments/assets/9114133a-dac1-4ad1-9012-eca5d6c05637" />
+
