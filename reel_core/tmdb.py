@@ -1,0 +1,60 @@
+"""Movie lookup using the TMDB API (https://www.themoviedb.org)."""
+
+import os
+
+import requests
+
+API = "https://api.themoviedb.org/3"
+IMG = "https://image.tmdb.org/t/p"
+
+
+class MovieError(Exception):
+    """A problem we can explain to the user (no key, movie not found, TMDB down)."""
+
+    def __init__(self, message, status=404):
+        super().__init__(message)
+        self.status = status      # the HTTP status code the website should answer with
+
+
+def _get(path, **params):
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        raise MovieError("The server has no TMDB_API_KEY set.", status=500)
+    try:
+        r = requests.get(f"{API}{path}", params={"api_key": key, **params}, timeout=20)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        raise MovieError(f"TMDB request failed: {e.__class__.__name__}", status=502)
+    return r.json()
+
+
+def find_movie(title):
+    """Best match for a movie title, or None."""
+    results = _get("/search/movie", query=title, include_adult="false").get("results", [])
+    return results[0] if results else None
+
+
+def pick_backdrops(movie_id, limit=4):
+    """Best-rated backdrops, preferring ones without text printed on them."""
+    backdrops = _get(f"/movie/{movie_id}/images", include_image_language="null").get("backdrops", [])
+    textless = [b for b in backdrops if b.get("iso_639_1") is None]
+    pool = textless if len(textless) >= 2 else backdrops
+    pool = sorted(pool, key=lambda b: b.get("vote_average", 0), reverse=True)
+    return [b["file_path"] for b in pool[:limit]]
+
+
+def lookup(title):
+    """Everything the website needs to show about a movie."""
+    movie = find_movie(title)
+    if not movie:
+        raise MovieError(f"No movie found for “{title}”.")
+    year = (movie.get("release_date") or "")[:4] or "n/a"
+    poster = movie.get("poster_path")
+    return {
+        "id": movie["id"],
+        "title": movie["title"],
+        "year": year,
+        "overview": movie.get("overview") or "",
+        "poster": f"{IMG}/w500{poster}" if poster else None,
+        "backdrops": [f"{IMG}/w780{p}" for p in pick_backdrops(movie["id"])],
+    }

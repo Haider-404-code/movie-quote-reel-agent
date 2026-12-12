@@ -1,6 +1,6 @@
 """
 Reel Quote Studio: web backend.
-Step 2: prove that the website can run ffmpeg and make a video.
+Step 5: movie lookup with TMDB and a first search page.
 Vercel looks for a FastAPI object named `app` in a file called app.py.
 """
 
@@ -9,9 +9,12 @@ import tempfile
 from pathlib import Path
 
 import imageio_ffmpeg
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from PIL import Image, ImageDraw, ImageFont
+
+from reel_core import tmdb
+from reel_core.page import INDEX_HTML
 
 app = FastAPI(title="Reel Quote Studio")
 
@@ -21,16 +24,19 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 @app.get("/", response_class=HTMLResponse)
 def home():
-    return """
-    <h1>Reel Quote Studio</h1>
-    <p>The server is running. Try these:</p>
-    <ul>
-      <li><a href="/api/health">/api/health</a></li>
-      <li><a href="/api/ffmpeg-info">/api/ffmpeg-info</a></li>
-      <li><a href="/api/test-video">/api/test-video</a></li>
-      <li><a href="/docs">/docs</a></li>
-    </ul>
-    """
+    return INDEX_HTML
+
+
+@app.get("/api/movie")
+def movie(title: str):
+    """Look up a movie by name: title, year, overview, poster and a few backdrops."""
+    title = title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Please type a movie name.")
+    try:
+        return tmdb.lookup(title)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
 
 
 @app.get("/api/health")
