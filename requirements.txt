@@ -1,3 +1,5 @@
 requests
 pillow
 cloudinary
+fastapi
+imageio-ffmpeg

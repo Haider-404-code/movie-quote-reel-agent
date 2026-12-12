@@ -11,3 +11,4 @@ music/
 .DS_Store
 Thumbs.db
 .vscode/
+.venv/
