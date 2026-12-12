@@ -178,24 +178,141 @@ def pick_track(mood, folder=None):
     return random.choice(pool) if pool else None
 
 
-def build_video(frame_path, mood=None, folder=None):
-    video_path = OUT / "reel.mp4"
+# ---------------------------------------------------------------- MUSIC (Openverse API)
+# Openverse is a free search engine for openly licensed media. It needs NO account and NO key.
+# Its audio comes from Jamendo, Freesound and Wikimedia Commons, and every result includes the
+# license and a ready-made credit line, which we put in your caption.
+#
+# For a personal, non-commercial page we accept: CC0, public domain, CC BY, CC BY-NC.
+# ND (no derivatives) and SA (share-alike) are skipped on purpose, because mixing a song into a
+# video is generally treated as adapting it. Edit the set below if you know better.
+OPENVERSE_URL = "https://api.openverse.org/v1/audio/"
+ALLOWED_LICENSES = {"cc0", "pdm", "by", "by-nc"}
+MUSIC_LOG = OUT / "used_music.json"      # remembers tracks already used, so they don't repeat
+
+# Search words for each mood (or for each of your music folder names). Several are tried in
+# random order, so every reel gets a different track.
+MOOD_QUERIES = {
+    "sad": ["sad piano", "emotional piano", "melancholic", "sad ambient"],
+    "heartbreak": ["romantic piano", "emotional", "nostalgic", "sad guitar"],
+    "funny": ["funny", "playful", "happy upbeat", "quirky"],
+    "relatable": ["chillout", "lofi", "ambient", "dreamy"],
+    "hope": ["uplifting", "inspirational", "hopeful piano", "cinematic"],
+    "mystery": ["mysterious", "dark ambient", "cinematic", "suspense"],
+    "rock": ["rock", "energetic guitar", "indie rock"],
+}
+
+
+def load_used_music():
+    try:
+        return set(json.loads(MUSIC_LOG.read_text()))
+    except Exception:
+        return set()
+
+
+def remember_music(track_id):
+    used = load_used_music()
+    used.add(str(track_id))
+    MUSIC_LOG.write_text(json.dumps(sorted(used)))
+
+
+def duration_seconds(item):
+    """Openverse may report length in milliseconds; handle both."""
+    d = item.get("duration") or 0
+    return d / 1000 if d > 3000 else d
+
+
+def openverse_music(key):
+    """Search Openverse for a track that matches the mood. Returns a dict or None."""
+    used = load_used_music()
+    queries = MOOD_QUERIES.get(key, MOOD_QUERIES["relatable"])[:]
+    random.shuffle(queries)
+    headers = {"User-Agent": "ReelQuoteStudio/1.0 (personal project)"}
+
+    for query in queries:
+        for source in ("jamendo", None):        # Jamendo first (best music), then any source
+            params = {"q": query, "category": "music", "page_size": 20,
+                      "license": ",".join(sorted(ALLOWED_LICENSES))}
+            if source:
+                params["source"] = source
+            results = []
+            for page in (random.randint(1, 3), 1):      # a random page for variety, then page 1
+                try:
+                    r = requests.get(OPENVERSE_URL, params={**params, "page": page},
+                                     headers=headers, timeout=30)
+                    r.raise_for_status()
+                    results = r.json().get("results", [])
+                except Exception as e:
+                    print(f"Openverse search failed: {e}")
+                    return None
+                if results:
+                    break
+
+            ok = [t for t in results
+                  if (t.get("license") or "").lower() in ALLOWED_LICENSES
+                  and t.get("url")
+                  and duration_seconds(t) >= 25
+                  and str(t.get("id")) not in used]
+            if not ok:
+                continue
+
+            # Prefer instrumentals, because singing competes with the quote text
+            def is_instrumental(t):
+                tags = " ".join(str(x).lower() for x in (t.get("tags") or []))
+                return "instrumental" in tags or "instrumental" in (t.get("title") or "").lower()
+            instrumental = [t for t in ok if is_instrumental(t)]
+            t = random.choice(instrumental or ok)
+
+            try:
+                audio = requests.get(t["url"], headers=headers, timeout=90)
+                audio.raise_for_status()
+                if len(audio.content) < 50_000:
+                    raise ValueError("file too small to be a song")
+            except Exception as e:
+                print(f"Could not download '{t.get('title')}': {e}")
+                continue
+            path = OUT / "music.mp3"
+            path.write_bytes(audio.content)
+
+            lic = (t.get("license") or "").upper()
+            lic_name = {"CC0": "CC0", "PDM": "Public Domain"}.get(
+                lic, f"CC {lic} {t.get('license_version') or ''}".strip())
+            credit = t.get("attribution") or (
+                f'"{t.get("title")}" by {t.get("creator")} ({lic_name}).')
+            link = t.get("foreign_landing_url") or t.get("license_url") or ""
+            return {"path": path, "credit": f"Music: {credit} {link}".strip(),
+                    "id": t["id"], "start": 10 if duration_seconds(t) >= 40 else 0}
+    print("No suitable Openverse track found for this mood.")
+    return None
+
+
+def get_music(mood, folder=None):
+    """Openverse API first; your local music folders (if you still have them) as a backup."""
+    music = openverse_music(folder or mood)
+    if music:
+        return music
     track = pick_track(mood, folder)
+    return {"path": track, "credit": None, "id": None, "start": 0}
+
+
+def build_video(frame_path, track=None, start=0):
+    video_path = OUT / "reel.mp4"
     if track:
-        print(f"Using music: {track.name}")
+        print(f"Using music: {track.name} (starting at {start}s)")
     else:
         print("No music found, making a silent reel.")
 
     cmd = ["ffmpeg", "-y", "-loop", "1", "-i", str(frame_path)]
     if track:
-        cmd += ["-stream_loop", "-1", "-i", str(track)]
+        cmd += ["-stream_loop", "-1", "-ss", str(start), "-i", str(track)]
     cmd += [
         "-t", str(DURATION),
         "-vf", "scale=1080:1920,format=yuv420p",
         "-c:v", "libx264", "-r", "30",
     ]
     if track:
-        cmd += ["-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=out:st={DURATION-1}:d=1"]
+        cmd += ["-c:a", "aac", "-b:a", "192k",
+                "-af", f"afade=t=in:st=0:d=0.5,afade=t=out:st={DURATION-1}:d=1"]
     cmd += [str(video_path)]
     subprocess.run(cmd, check=True)
     return video_path
@@ -284,10 +401,12 @@ def main():
 
     print("Building reel (this can take a minute on an older laptop)...")
     frame = build_frame(q, poster, backdrop)
-    video = build_video(frame, q.get("mood"), q.get("music_folder"))
+    music = get_music(q.get("mood"), q.get("music_folder"))
+    video = build_video(frame, music["path"], music["start"])
 
     tags = list(dict.fromkeys(q.get("hashtags", []) + COMMON_TAGS))
-    caption = (q["caption"] + "\n\n" + " ".join(tags)
+    credit_block = f"\n\n{music['credit']}" if music["credit"] else ""
+    caption = (q["caption"] + "\n\n" + " ".join(tags) + credit_block
                + "\n\nPosters via TMDB. This account uses the TMDB API but is not endorsed or certified by TMDB.")
     print("\n=== DRAFT ===")
     print(f"Video saved at: {video}")
@@ -314,6 +433,8 @@ def main():
 
     q["used"] = True
     save_quotes(quotes)
+    if music["id"]:
+        remember_music(music["id"])
 
 
 if __name__ == "__main__":
