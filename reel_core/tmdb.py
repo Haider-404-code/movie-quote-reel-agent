@@ -1,8 +1,10 @@
 """Movie lookup using the TMDB API (https://www.themoviedb.org)."""
 
 import os
+from io import BytesIO
 
 import requests
+from PIL import Image
 
 API = "https://api.themoviedb.org/3"
 IMG = "https://image.tmdb.org/t/p"
@@ -22,6 +24,8 @@ def _get(path, **params):
         raise MovieError("The server has no TMDB_API_KEY set.", status=500)
     try:
         r = requests.get(f"{API}{path}", params={"api_key": key, **params}, timeout=20)
+        if r.status_code == 404:
+            raise MovieError("That movie was not found on TMDB.", status=404)
         r.raise_for_status()
     except requests.RequestException as e:
         raise MovieError(f"TMDB request failed: {e.__class__.__name__}", status=502)
@@ -53,11 +57,40 @@ def lookup(title, year=None):
         raise MovieError(f"No movie found for “{title}”.")
     year = (movie.get("release_date") or "")[:4] or "n/a"
     poster = movie.get("poster_path")
+    backdrop_paths = pick_backdrops(movie["id"])
     return {
         "id": movie["id"],
         "title": movie["title"],
         "year": year,
         "overview": movie.get("overview") or "",
         "poster": f"{IMG}/w500{poster}" if poster else None,
-        "backdrops": [f"{IMG}/w780{p}" for p in pick_backdrops(movie["id"])],
+        "backdrops": [f"{IMG}/w780{p}" for p in backdrop_paths],
+        # Raw file paths, used by the reel renderer to download sharper versions
+        "poster_path": poster,
+        "backdrop_paths": backdrop_paths,
+    }
+
+
+def fetch_image(path, size="original", max_side=2200):
+    """Download one TMDB image by its file path (like "/abc.jpg") and return it as a Pillow image."""
+    try:
+        r = requests.get(f"{IMG}/{size}{path}", timeout=30)
+        r.raise_for_status()
+        img = Image.open(BytesIO(r.content))
+        img.thumbnail((max_side, max_side))          # keeps memory use under control
+        return img.convert("RGB")
+    except Exception:
+        raise MovieError("Could not download a movie image.", status=502)
+
+
+def reel_assets(movie_id):
+    """Title, year and larger images used to build a reel. Everything comes from TMDB by id,
+    so the website never downloads pictures from addresses a visitor typed."""
+    movie = _get(f"/movie/{int(movie_id)}")
+    poster = movie.get("poster_path")
+    return {
+        "title": movie["title"],
+        "year": (movie.get("release_date") or "")[:4] or "n/a",
+        "poster": f"{IMG}/w780{poster}" if poster else None,
+        "backdrops": [f"{IMG}/w1280{p}" for p in pick_backdrops(int(movie_id), limit=3)],
     }

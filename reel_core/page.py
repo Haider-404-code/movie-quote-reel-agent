@@ -39,6 +39,9 @@ INDEX_HTML = """<!doctype html>
   .hook { color: #b9b4ff; }
   .quote button { margin-top: 12px; padding: 8px 16px; font-size: 14px; }
   textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px; border-radius: 8px; border: 1px solid #3a3a4a; background: #1c1c26; color: #eee; font-size: 15px; }
+  .reelbox { margin: 12px 0; }
+  .reelbox video { width: 320px; max-width: 100%; border-radius: 12px; display: block; margin-bottom: 8px; }
+  .reelbox a { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #6c63ff; color: #fff; text-decoration: none; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
   footer p { margin: 4px 0; }
 </style>
@@ -69,6 +72,7 @@ const quotesEl = document.getElementById("quotesEl");
 
 let currentMovie = null;
 let selectedOption = null;
+let lastVideoUrl = null;
 
 function make(tag, text, cls) {
   const node = document.createElement(tag);
@@ -128,6 +132,52 @@ async function findQuotes(button) {
   button.disabled = false;
 }
 
+async function makeReel(button, box) {
+  if (!selectedOption) return;
+  button.disabled = true;
+  box.textContent = "";
+  statusEl.textContent = "Building your reel. This can take up to a minute\u2026";
+  try {
+    const res = await fetch("/api/reel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        movie_id: currentMovie.id,
+        quote: selectedOption.quote,
+        character: (selectedOption.character || "").slice(0, 60),
+        hook: (selectedOption.hook || "").slice(0, 80)
+      })
+    });
+    if (!res.ok) {
+      let message = "Could not build the reel.";
+      try {
+        const err = await res.json();
+        if (typeof err.detail === "string") message = err.detail;
+      } catch (e) {}
+      statusEl.textContent = message;
+    } else {
+      const blob = await res.blob();
+      if (lastVideoUrl) URL.revokeObjectURL(lastVideoUrl);
+      lastVideoUrl = URL.createObjectURL(blob);
+      const video = make("video");
+      video.src = lastVideoUrl;
+      video.controls = true;
+      video.loop = true;
+      video.playsInline = true;
+      box.appendChild(video);
+      const link = make("a", "Download reel");
+      link.href = lastVideoUrl;
+      link.download = "reel.mp4";
+      box.appendChild(link);
+      box.appendChild(make("p", "This reel has no music yet. Add a track in Instagram when you post.", "note"));
+      statusEl.textContent = "";
+    }
+  } catch (err) {
+    statusEl.textContent = "Could not reach the server.";
+  }
+  button.disabled = false;
+}
+
 function wikiLink(page) {
   const link = make("a", page);
   link.href = "https://en.wikiquote.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_"));
@@ -150,6 +200,12 @@ function showQuotes(data) {
   }
   quotesEl.appendChild(note);
 
+  const reelBtn = make("button", "Make reel");
+  reelBtn.disabled = true;
+  const reelHint = make("p", "Pick a quote above to enable this.", "note");
+  const reelBox = make("div", null, "reelbox");
+  reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox); });
+
   const cards = [];
   data.options.forEach(function (o) {
     const card = make("div", null, "quote");
@@ -170,11 +226,18 @@ function showQuotes(data) {
       });
       card.classList.add("selected");
       choose.textContent = "Selected";
+      reelBtn.disabled = false;
+      reelHint.textContent = "";
     });
     card.appendChild(choose);
     cards.push({ node: card, button: choose });
     quotesEl.appendChild(card);
   });
+
+  quotesEl.appendChild(make("h3", "Reel"));
+  quotesEl.appendChild(reelBtn);
+  quotesEl.appendChild(reelHint);
+  quotesEl.appendChild(reelBox);
 
   quotesEl.appendChild(make("h3", "Caption"));
   const box = make("textarea");

@@ -1,20 +1,24 @@
 """
 Reel Quote Studio: web backend.
-Step 6: movie lookup with TMDB, plus verified quote suggestions.
+Step 8: movie lookup, verified quote suggestions, and the animated reel.
 Vercel looks for a FastAPI object named `app` in a file called app.py.
 """
 
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
 import imageio_ffmpeg
+import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from PIL import Image, ImageDraw, ImageFont
+from pydantic import BaseModel, Field
 
-from reel_core import ai, quotes, tmdb
+from reel_core import ai, quotes, render, tmdb
 from reel_core.page import INDEX_HTML
 
 app = FastAPI(title="Reel Quote Studio")
@@ -50,6 +54,49 @@ def movie_quotes(title: str, year: Optional[str] = None):
         raise HTTPException(status_code=e.status, detail=str(e))
     except ai.AIError as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+class ReelRequest(BaseModel):
+    movie_id: int
+    quote: str = Field(min_length=1, max_length=220)
+    character: str = Field(default="", max_length=60)
+    hook: str = Field(default="", max_length=80)
+
+
+def download_image(url):
+    r = requests.get(url, timeout=25)
+    r.raise_for_status()
+    return Image.open(BytesIO(r.content)).convert("RGB")
+
+
+@app.post("/api/reel")
+def make_reel(req: ReelRequest):
+    """Build the animated 12-second reel for a chosen quote and return it as an MP4."""
+    try:
+        assets = tmdb.reel_assets(req.movie_id)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+    urls = ([assets["poster"]] if assets["poster"] else []) + assets["backdrops"]
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:      # download the pictures at the same time
+            images = list(pool.map(download_image, urls))
+    except (requests.RequestException, OSError):
+        raise HTTPException(status_code=502, detail="Could not download the movie images.")
+    poster = images[0] if assets["poster"] else None
+    backdrops = images[1:] if assets["poster"] else images
+
+    with tempfile.TemporaryDirectory() as tmp:               # on Vercel only temporary storage is writable
+        out = Path(tmp) / "reel.mp4"
+        try:
+            render.render_reel(out, title=assets["title"], year=assets["year"], quote=req.quote.strip(),
+                               character=req.character.strip(), hook=req.hook.strip(),
+                               backdrops=backdrops, poster=poster, ffmpeg=FFMPEG)
+        except render.RenderError as e:
+            raise HTTPException(status_code=500, detail=f"Could not build the video: {e}")
+        data = out.read_bytes()
+    return Response(content=data, media_type="video/mp4",
+                    headers={"Content-Disposition": 'inline; filename="reel.mp4"'})
 
 
 @app.get("/api/health")
