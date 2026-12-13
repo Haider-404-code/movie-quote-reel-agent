@@ -63,6 +63,8 @@ Propose up to 6 short lines of dialogue (under 25 words each) that Gen Z would f
 Rules:
 - Use the exact wording spoken in the film. Never invent, merge or "improve" a line.
 - If you are not sure a line is real, leave it out. A few correct lines beat many doubtful ones.
+- Prefer lines that make sense on their own to someone who has not seen the movie. Avoid lines that depend on character names or plot details.
+- Write each line with normal capitalization, even if the source page shows it in capital letters.
 - Name the character who says each line.
 Return JSON only, in this shape: {{"candidates": [{{"quote": "...", "character": "..."}}]}}"""
 
@@ -84,7 +86,7 @@ Candidates:
 - why: one short sentence on why it resonates, with no spoilers.
 - hook: an on-screen hook of at most 8 words about the feeling (for example "When you're overthinking at 2am"). Make no claims about the movie.
 - mood: one of {", ".join(MOODS)}.
-Also write caption: two short, spoiler-free sentences describing the movie, and hashtags: 8 relevant hashtags.
+Also write caption: exactly two short, spoiler-free sentences describing the movie, and hashtags: 8 relevant hashtags.
 Return JSON only, in this shape: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "hook": "...", "mood": "sad"}}], "caption": "...", "hashtags": ["#..."]}}"""
 
 

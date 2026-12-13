@@ -15,33 +15,60 @@ INDEX_HTML = """<!doctype html>
   form { display: flex; gap: 8px; }
   input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #3a3a4a; background: #1c1c26; color: #eee; font-size: 16px; }
   button { padding: 12px 20px; border: 0; border-radius: 8px; background: #6c63ff; color: #fff; font-size: 16px; cursor: pointer; }
-  #status { margin: 16px 0; color: #ffb4b4; min-height: 1.2em; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.secondary { background: #2a2a38; }
+  #statusEl { margin: 16px 0; color: #ffb4b4; min-height: 1.2em; }
   .card { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 8px; }
   .poster { width: 200px; border-radius: 10px; }
   .info { flex: 1; min-width: 240px; }
   .info h2 { margin-top: 0; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
   .row img { width: 140px; border-radius: 6px; }
+  h3 { margin: 32px 0 8px; }
+  .note { color: #9a9aa8; font-size: 14px; margin: 4px 0 12px; }
+  .quote { background: #1c1c26; border: 2px solid transparent; border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .quote.selected { border-color: #6c63ff; }
+  .quote blockquote { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+  .who { color: #9a9aa8; font-size: 14px; margin-bottom: 8px; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; margin-right: 6px; }
+  .Verified { background: #1f5130; color: #9af0b4; }
+  .Likely { background: #5a4a14; color: #ffe08a; }
+  .Unverified { background: #5a2020; color: #ffb4b4; }
+  .doubt { background: #4a2a14; color: #ffc999; }
+  .why, .hook { font-size: 14px; margin: 8px 0 0; }
+  .hook { color: #b9b4ff; }
+  .quote button { margin-top: 12px; padding: 8px 16px; font-size: 14px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px; border-radius: 8px; border: 1px solid #3a3a4a; background: #1c1c26; color: #eee; font-size: 15px; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
+  footer p { margin: 4px 0; }
 </style>
 </head>
 <body>
 <main>
   <h1>Reel Quote Studio</h1>
-  <p class="sub">Type a movie name to get started.</p>
+  <p class="sub">Type a movie name to find a relatable quote for a reel.</p>
   <form id="searchForm">
     <input id="titleInput" placeholder="For example: Cast Away" autocomplete="off">
     <button type="submit">Search</button>
   </form>
   <div id="statusEl"></div>
   <div id="resultEl"></div>
-  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
+  <div id="quotesEl"></div>
+  <footer>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <p>Quote checks use text from Wikiquote, available under CC BY-SA.</p>
+    <p>Quotes are suggested by AI and matched against Wikiquote. Always confirm a quote before you post it.</p>
+  </footer>
 </main>
 <script>
 const formEl = document.getElementById("searchForm");
 const inputEl = document.getElementById("titleInput");
 const statusEl = document.getElementById("statusEl");
 const resultEl = document.getElementById("resultEl");
+const quotesEl = document.getElementById("quotesEl");
+
+let currentMovie = null;
+let selectedOption = null;
 
 function make(tag, text, cls) {
   const node = document.createElement(tag);
@@ -51,7 +78,10 @@ function make(tag, text, cls) {
 }
 
 function showMovie(m) {
+  currentMovie = m;
+  selectedOption = null;
   resultEl.textContent = "";
+  quotesEl.textContent = "";
   const card = make("div", null, "card");
   if (m.poster) {
     const img = make("img", null, "poster");
@@ -70,8 +100,95 @@ function showMovie(m) {
     row.appendChild(img);
   });
   info.appendChild(row);
+  const findBtn = make("button", "Find quotes");
+  findBtn.addEventListener("click", function () { findQuotes(findBtn); });
+  info.appendChild(findBtn);
   card.appendChild(info);
   resultEl.appendChild(card);
+}
+
+async function findQuotes(button) {
+  button.disabled = true;
+  quotesEl.textContent = "";
+  statusEl.textContent = "Finding and checking quotes. This can take up to 30 seconds…";
+  let url = "/api/quotes?title=" + encodeURIComponent(currentMovie.title);
+  if (/^[0-9]{4}$/.test(currentMovie.year)) url += "&year=" + currentMovie.year;
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) {
+      statusEl.textContent = data.detail || "Something went wrong.";
+    } else {
+      statusEl.textContent = "";
+      showQuotes(data);
+    }
+  } catch (err) {
+    statusEl.textContent = "Could not reach the server.";
+  }
+  button.disabled = false;
+}
+
+function wikiLink(page) {
+  const link = make("a", page);
+  link.href = "https://en.wikiquote.org/wiki/" + encodeURIComponent(page.replace(/ /g, "_"));
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.style.color = "#b9b4ff";
+  return link;
+}
+
+function showQuotes(data) {
+  quotesEl.textContent = "";
+  quotesEl.appendChild(make("h3", "Quote options"));
+  const note = make("p", null, "note");
+  if (data.wikiquote.found) {
+    note.appendChild(document.createTextNode("Checked against the Wikiquote page "));
+    note.appendChild(wikiLink(data.wikiquote.page));
+    note.appendChild(document.createTextNode(". Verified means the line was found there."));
+  } else {
+    note.textContent = "No Wikiquote page was found for this movie, so these quotes could not be checked.";
+  }
+  quotesEl.appendChild(note);
+
+  const cards = [];
+  data.options.forEach(function (o) {
+    const card = make("div", null, "quote");
+    card.appendChild(make("blockquote", "\\u201c" + o.quote + "\\u201d"));
+    card.appendChild(make("div", o.character + " \\u2022 " + data.movie.title, "who"));
+    const badges = make("div");
+    badges.appendChild(make("span", o.label, "badge " + o.label));
+    if (o.ai_doubt) badges.appendChild(make("span", "AI doubts the exact wording", "badge doubt"));
+    card.appendChild(badges);
+    if (o.why) card.appendChild(make("p", o.why, "why"));
+    if (o.hook) card.appendChild(make("p", "Hook: " + o.hook, "hook"));
+    const choose = make("button", "Use this quote", "secondary");
+    choose.addEventListener("click", function () {
+      selectedOption = o;
+      cards.forEach(function (c) {
+        c.node.classList.remove("selected");
+        c.button.textContent = "Use this quote";
+      });
+      card.classList.add("selected");
+      choose.textContent = "Selected";
+    });
+    card.appendChild(choose);
+    cards.push({ node: card, button: choose });
+    quotesEl.appendChild(card);
+  });
+
+  quotesEl.appendChild(make("h3", "Caption"));
+  const box = make("textarea");
+  box.value = data.caption + "\\n\\n" + data.hashtags.join(" ");
+  quotesEl.appendChild(box);
+  const copy = make("button", "Copy caption", "secondary");
+  copy.style.marginTop = "8px";
+  copy.addEventListener("click", function () {
+    navigator.clipboard.writeText(box.value).then(
+      function () { copy.textContent = "Copied"; },
+      function () { copy.textContent = "Copy failed"; }
+    );
+  });
+  quotesEl.appendChild(copy);
 }
 
 formEl.addEventListener("submit", async function (event) {
@@ -80,6 +197,7 @@ formEl.addEventListener("submit", async function (event) {
   if (!title) return;
   statusEl.textContent = "Searching…";
   resultEl.textContent = "";
+  quotesEl.textContent = "";
   try {
     const res = await fetch("/api/movie?title=" + encodeURIComponent(title));
     const data = await res.json();
