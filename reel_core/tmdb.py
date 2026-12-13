@@ -28,9 +28,12 @@ def _get(path, **params):
     return r.json()
 
 
-def find_movie(title):
-    """Best match for a movie title, or None."""
-    results = _get("/search/movie", query=title, include_adult="false").get("results", [])
+def find_movie(title, year=None):
+    """Best match for a movie title (and release year, if given), or None."""
+    params = {"query": title, "include_adult": "false"}
+    if year:
+        params["year"] = year
+    results = _get("/search/movie", **params).get("results", [])
     return results[0] if results else None
 
 
@@ -43,9 +46,9 @@ def pick_backdrops(movie_id, limit=4):
     return [b["file_path"] for b in pool[:limit]]
 
 
-def lookup(title):
+def lookup(title, year=None):
     """Everything the website needs to show about a movie."""
-    movie = find_movie(title)
+    movie = find_movie(title, year)
     if not movie:
         raise MovieError(f"No movie found for “{title}”.")
     year = (movie.get("release_date") or "")[:4] or "n/a"

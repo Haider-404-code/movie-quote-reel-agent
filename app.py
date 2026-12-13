@@ -1,19 +1,20 @@
 """
 Reel Quote Studio: web backend.
-Step 5: movie lookup with TMDB and a first search page.
+Step 6: movie lookup with TMDB, plus verified quote suggestions.
 Vercel looks for a FastAPI object named `app` in a file called app.py.
 """
 
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Optional
 
 import imageio_ffmpeg
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
 from PIL import Image, ImageDraw, ImageFont
 
-from reel_core import tmdb
+from reel_core import ai, quotes, tmdb
 from reel_core.page import INDEX_HTML
 
 app = FastAPI(title="Reel Quote Studio")
@@ -37,6 +38,18 @@ def movie(title: str):
         return tmdb.lookup(title)
     except tmdb.MovieError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@app.get("/api/quotes")
+def movie_quotes(title: str, year: Optional[str] = None):
+    """Suggest relatable quotes: the AI proposes, Wikiquote verifies, a second AI call reviews."""
+    try:
+        found = tmdb.lookup(title.strip(), year)
+        return quotes.suggest(found)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    except ai.AIError as e:
+        raise HTTPException(status_code=503, detail=str(e))
 
 
 @app.get("/api/health")
