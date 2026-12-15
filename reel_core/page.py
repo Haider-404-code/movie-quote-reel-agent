@@ -39,6 +39,7 @@ INDEX_HTML = """<!doctype html>
   .hook { color: #b9b4ff; }
   .quote button { margin-top: 12px; padding: 8px 16px; font-size: 14px; }
   textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px; border-radius: 8px; border: 1px solid #3a3a4a; background: #1c1c26; color: #eee; font-size: 15px; }
+  .musicopt { display: block; margin: 8px 0 12px; font-size: 14px; color: #c8c8d4; }
   .reelbox { margin: 12px 0; }
   .reelbox video { width: 320px; max-width: 100%; border-radius: 12px; display: block; margin-bottom: 8px; }
   .reelbox a { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #6c63ff; color: #fff; text-decoration: none; }
@@ -73,6 +74,7 @@ const quotesEl = document.getElementById("quotesEl");
 let currentMovie = null;
 let selectedOption = null;
 let lastVideoUrl = null;
+let captionBox = null;
 
 function make(tag, text, cls) {
   const node = document.createElement(tag);
@@ -132,7 +134,7 @@ async function findQuotes(button) {
   button.disabled = false;
 }
 
-async function makeReel(button, box) {
+async function makeReel(button, box, withMusic) {
   if (!selectedOption) return;
   button.disabled = true;
   box.textContent = "";
@@ -145,7 +147,9 @@ async function makeReel(button, box) {
         movie_id: currentMovie.id,
         quote: selectedOption.quote,
         character: (selectedOption.character || "").slice(0, 60),
-        hook: (selectedOption.hook || "").slice(0, 80)
+        hook: (selectedOption.hook || "").slice(0, 80),
+        mood: selectedOption.mood || "relatable",
+        with_music: withMusic
       })
     });
     if (!res.ok) {
@@ -169,7 +173,19 @@ async function makeReel(button, box) {
       link.href = lastVideoUrl;
       link.download = "reel.mp4";
       box.appendChild(link);
-      box.appendChild(make("p", "This reel has no music yet. Add a track in Instagram when you post.", "note"));
+      const creditHeader = res.headers.get("X-Music-Credit");
+      const credit = creditHeader ? decodeURIComponent(creditHeader) : "";
+      if (credit) {
+        box.appendChild(make("p", credit, "note"));
+        if (captionBox && captionBox.value.indexOf(credit) === -1) {
+          captionBox.value = captionBox.value + "\\n\\n" + credit;
+        }
+        box.appendChild(make("p", "The music credit was added to your caption below. Keep it when you post.", "note"));
+      } else if (withMusic) {
+        box.appendChild(make("p", "No suitable free music was found this time, so the reel is silent. Try again, or add a track in Instagram.", "note"));
+      } else {
+        box.appendChild(make("p", "This reel has no music. Add a track in Instagram when you post.", "note"));
+      }
       statusEl.textContent = "";
     }
   } catch (err) {
@@ -201,10 +217,16 @@ function showQuotes(data) {
   quotesEl.appendChild(note);
 
   const reelBtn = make("button", "Make reel");
+  const musicLabel = make("label", null, "musicopt");
+  const musicCheck = make("input");
+  musicCheck.type = "checkbox";
+  musicCheck.checked = true;
+  musicLabel.appendChild(musicCheck);
+  musicLabel.appendChild(document.createTextNode(" Add free background music (the credit is added to your caption)"));
   reelBtn.disabled = true;
   const reelHint = make("p", "Pick a quote above to enable this.", "note");
   const reelBox = make("div", null, "reelbox");
-  reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox); });
+  reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked); });
 
   const cards = [];
   data.options.forEach(function (o) {
@@ -235,12 +257,14 @@ function showQuotes(data) {
   });
 
   quotesEl.appendChild(make("h3", "Reel"));
+  quotesEl.appendChild(musicLabel);
   quotesEl.appendChild(reelBtn);
   quotesEl.appendChild(reelHint);
   quotesEl.appendChild(reelBox);
 
   quotesEl.appendChild(make("h3", "Caption"));
   const box = make("textarea");
+  captionBox = box;
   box.value = data.caption + "\\n\\n" + data.hashtags.join(" ");
   quotesEl.appendChild(box);
   const copy = make("button", "Copy caption", "secondary");

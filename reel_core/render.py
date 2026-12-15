@@ -181,6 +181,7 @@ def render_reel(out_path, *, title, year, quote, character, hook, backdrops, pos
     hook_gap = round(size * 1.3)
     hook_top = 470 - (len(hook_layers) * hook_gap) // 2
     label_a = text_layer(f"{title}  \u2022  {year}", 30, fill=(225, 225, 235), stroke=2)
+    label_y = hook_top + len(hook_layers) * hook_gap + 28     # just under the hook, clear of Instagram's bottom bar
 
     # ---- Scene B text
     q_size, q_lines = fit_lines(f"\u201c{quote.strip()}\u201d", (56, 50, 44, 38, 34), 6)
@@ -210,7 +211,7 @@ def render_reel(out_path, *, title, year, quote, character, hook, backdrops, pos
             for i, layer in enumerate(hook_layers):
                 layer.paste_on(frame, (W - layer.size[0]) // 2, hook_top + i * hook_gap + 14 * (1 - fade_in),
                                fade_in * out_a)
-            label_a.paste_on(frame, (W - label_a.size[0]) // 2, 1120, ramp(t, 1.0, 1.6) * out_a)
+            label_a.paste_on(frame, (W - label_a.size[0]) // 2, label_y, ramp(t, 1.0, 1.6) * out_a)
 
         # --- Scene B text: poster, quote line by line, character, movie
         if poster_l:
@@ -265,3 +266,18 @@ def _encode(out_path, draw_frame, ffmpeg):
         if code != 0:
             err.seek(0)
             raise RenderError(err.read()[-300:].decode(errors="replace"))
+
+
+def add_music(video_path, audio_path, ffmpeg="ffmpeg", start=0):
+    """Mix a song into an existing reel. The picture is copied as is, so this is quick."""
+    out = str(video_path) + ".music.mp4"
+    cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", str(video_path),
+           "-stream_loop", "-1", "-ss", str(start), "-i", str(audio_path),     # loop short songs
+           "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+           "-af", f"afade=t=in:st=0:d=0.6,afade=t=out:st={DURATION - 1.5}:d=1.5",
+           "-t", str(DURATION), "-movflags", "+faststart", out]
+    result = subprocess.run(cmd, capture_output=True)
+    if result.returncode != 0:
+        raise RenderError(result.stderr[-300:].decode(errors="replace"))
+    Path(out).replace(video_path)
+

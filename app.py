@@ -1,11 +1,12 @@
 """
 Reel Quote Studio: web backend.
-Step 8: movie lookup, verified quote suggestions, and the animated reel.
+Step 9: movie lookup, verified quote suggestions, the animated reel, and background music.
 Vercel looks for a FastAPI object named `app` in a file called app.py.
 """
 
 import subprocess
 import tempfile
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -18,7 +19,7 @@ from fastapi.responses import HTMLResponse, Response
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel, Field
 
-from reel_core import ai, quotes, render, tmdb
+from reel_core import ai, music, quotes, render, tmdb
 from reel_core.page import INDEX_HTML
 
 app = FastAPI(title="Reel Quote Studio")
@@ -61,6 +62,8 @@ class ReelRequest(BaseModel):
     quote: str = Field(min_length=1, max_length=220)
     character: str = Field(default="", max_length=60)
     hook: str = Field(default="", max_length=80)
+    mood: str = Field(default="relatable", max_length=20)
+    with_music: bool = True
 
 
 def download_image(url):
@@ -94,9 +97,24 @@ def make_reel(req: ReelRequest):
                                backdrops=backdrops, poster=poster, ffmpeg=FFMPEG)
         except render.RenderError as e:
             raise HTTPException(status_code=500, detail=f"Could not build the video: {e}")
+
+        credit = None
+        if req.with_music:
+            track = music.find_track(req.mood)               # None if nothing suitable turns up in time
+            if track:
+                audio = Path(tmp) / "song.audio"
+                audio.write_bytes(track["audio"])
+                try:
+                    render.add_music(out, audio, ffmpeg=FFMPEG, start=track["start"])
+                    credit = track["credit"]
+                except render.RenderError:
+                    credit = None                            # keep the silent reel rather than failing
         data = out.read_bytes()
-    return Response(content=data, media_type="video/mp4",
-                    headers={"Content-Disposition": 'inline; filename="reel.mp4"'})
+
+    headers = {"Content-Disposition": 'inline; filename="reel.mp4"'}
+    if credit:                                               # percent-encoded, because headers must be plain ASCII
+        headers["X-Music-Credit"] = urllib.parse.quote(credit, safe="")
+    return Response(content=data, media_type="video/mp4", headers=headers)
 
 
 @app.get("/api/health")
