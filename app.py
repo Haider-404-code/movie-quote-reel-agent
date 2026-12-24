@@ -16,7 +16,7 @@ import imageio_ffmpeg
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, Field
 
 from reel_core import ai, music, quotes, render, tmdb
@@ -66,6 +66,7 @@ class ReelRequest(BaseModel):
     music_terms: list[str] = Field(default_factory=list)
     strict_mood: bool = False          # True when you pick the mood yourself
     with_music: bool = True
+    images: list[str] = Field(default_factory=list, max_length=2)   # pictures you picked
 
 
 def download_image(url):
@@ -74,11 +75,34 @@ def download_image(url):
     return Image.open(BytesIO(r.content)).convert("RGB")
 
 
+@app.get("/api/images")
+def images(movie_id: int):
+    """Posters and scenes the user can pick from."""
+    try:
+        return tmdb.all_images(movie_id)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@app.get("/api/cover")
+def cover(movie_id: int, path: str):
+    """One picture cropped to the vertical reel shape, as a download."""
+    try:
+        tmdb.check_paths(movie_id, [path])
+        picture = tmdb.fetch_image(path, max_side=2600)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    out = BytesIO()
+    ImageOps.fit(picture, (1080, 1920), Image.LANCZOS).save(out, "JPEG", quality=90)
+    return Response(content=out.getvalue(), media_type="image/jpeg",
+                    headers={"Content-Disposition": 'attachment; filename="reel-cover.jpg"'})
+
+
 @app.post("/api/reel")
 def make_reel(req: ReelRequest):
     """Build the animated 12-second reel for a chosen quote and return it as an MP4."""
     try:
-        assets = tmdb.reel_assets(req.movie_id)
+        assets = tmdb.reel_assets(req.movie_id, req.images)
     except tmdb.MovieError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
 

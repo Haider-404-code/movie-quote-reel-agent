@@ -44,6 +44,11 @@ INDEX_HTML = """<!doctype html>
   .reelbox { margin: 12px 0; }
   .reelbox video { width: 320px; max-width: 100%; border-radius: 12px; display: block; margin-bottom: 8px; }
   .reelbox a { display: inline-block; padding: 10px 18px; border-radius: 8px; background: #6c63ff; color: #fff; text-decoration: none; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tile { width: 130px; font-size: 13px; text-align: center; }
+  .tile img { width: 100%; height: 190px; object-fit: cover; border-radius: 8px; border: 3px solid transparent; box-sizing: border-box; cursor: pointer; }
+  .tile img.picked { border-color: #6c63ff; }
+  .tile a { color: #b9b4ff; display: block; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
   footer p { margin: 4px 0; }
 </style>
@@ -77,6 +82,7 @@ let selectedOption = null;
 let lastVideoUrl = null;
 let captionBox = null;
 let currentCredit = "";
+let chosenImages = [];
 
 function make(tag, text, cls) {
   const node = document.createElement(tag);
@@ -146,6 +152,54 @@ function setCaptionCredit(credit) {
   if (currentCredit) captionBox.value = captionBox.value + "\\n\\n" + currentCredit;
 }
 
+async function showPicker(box) {
+  const movieId = currentMovie.id;
+  box.textContent = "Loading pictures…";
+  try {
+    const res = await fetch("/api/images?movie_id=" + movieId);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    box.textContent = "";
+    box.appendChild(make("p", "Click up to 2 pictures for the reel: the first is the opening, the second sits behind the quote. Skip this to choose automatically.", "note"));
+    const tiles = [];
+    function refresh() {
+      tiles.forEach(function (t) {
+        const n = chosenImages.indexOf(t.path);
+        t.img.className = n < 0 ? "" : "picked";
+        t.label.textContent = n < 0 ? "" : (n === 0 ? "1: opening" : "2: quote");
+      });
+    }
+    [["Posters", data.posters], ["Scenes", data.scenes]].forEach(function (group) {
+      box.appendChild(make("h4", group[0]));
+      const grid = make("div", null, "grid");
+      group[1].forEach(function (path) {
+        const tile = make("div", null, "tile");
+        const img = make("img");
+        img.src = "https://image.tmdb.org/t/p/w342" + path;
+        img.alt = group[0] + " picture";
+        const label = make("div");
+        const link = make("a", "Download cover");
+        link.href = "/api/cover?movie_id=" + movieId + "&path=" + encodeURIComponent(path);
+        link.download = "reel-cover.jpg";
+        img.addEventListener("click", function () {
+          const n = chosenImages.indexOf(path);
+          if (n >= 0) chosenImages.splice(n, 1);
+          else if (chosenImages.length < 2) chosenImages.push(path);
+          refresh();
+        });
+        tile.appendChild(img);
+        tile.appendChild(label);
+        tile.appendChild(link);
+        grid.appendChild(tile);
+        tiles.push({ path: path, img: img, label: label });
+      });
+      box.appendChild(grid);
+    });
+  } catch (err) {
+    box.textContent = "Could not load pictures. The reel will choose them automatically.";
+  }
+}
+
 async function makeReel(button, box, withMusic, moodSelect) {
   const manualMood = moodSelect.value && moodSelect.value !== "auto";
   if (!selectedOption) return;
@@ -164,7 +218,8 @@ async function makeReel(button, box, withMusic, moodSelect) {
         mood: manualMood ? moodSelect.value : (selectedOption.mood || "relatable"),
         music_terms: manualMood ? [] : (selectedOption.music_terms || []),
         strict_mood: Boolean(manualMood),
-        with_music: withMusic
+        with_music: withMusic,
+        images: chosenImages
       })
     });
     if (!res.ok) {
@@ -283,6 +338,12 @@ function showQuotes(data) {
     cards.push({ node: card, button: choose });
     quotesEl.appendChild(card);
   });
+
+  quotesEl.appendChild(make("h3", "Pictures and cover"));
+  chosenImages = [];
+  const picker = make("div");
+  quotesEl.appendChild(picker);
+  showPicker(picker);
 
   quotesEl.appendChild(make("h3", "Reel"));
   quotesEl.appendChild(musicLabel);

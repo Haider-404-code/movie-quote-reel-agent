@@ -83,7 +83,25 @@ def fetch_image(path, size="original", max_side=2200):
         raise MovieError("Could not download a movie image.", status=502)
 
 
-def reel_assets(movie_id):
+def all_images(movie_id, limit=10):
+    """File paths of this movie's best-rated posters and scenes, for the picker."""
+    data = _get(f"/movie/{int(movie_id)}/images", include_image_language="en,null")
+    def best(kind):
+        found = sorted(data.get(kind, []), key=lambda i: i.get("vote_average", 0), reverse=True)
+        return [i["file_path"] for i in found[:limit]]
+    return {"posters": best("posters"), "scenes": best("backdrops")}
+
+
+def check_paths(movie_id, paths):
+    """Accept only pictures that belong to this movie, never an address a visitor typed."""
+    found = all_images(movie_id)
+    allowed = set(found["posters"] + found["scenes"])
+    if any(p not in allowed for p in paths):
+        raise MovieError("That picture does not belong to this movie.", status=400)
+    return paths
+
+
+def reel_assets(movie_id, chosen=None):
     """Title, year and larger images used to build a reel. Everything comes from TMDB by id,
     so the website never downloads pictures from addresses a visitor typed."""
     movie = _get(f"/movie/{int(movie_id)}")
@@ -92,5 +110,6 @@ def reel_assets(movie_id):
         "title": movie["title"],
         "year": (movie.get("release_date") or "")[:4] or "n/a",
         "poster": f"{IMG}/w780{poster}" if poster else None,
-        "backdrops": [f"{IMG}/w1280{p}" for p in pick_backdrops(int(movie_id), limit=3)],
+        "backdrops": [f"{IMG}/original{p}" for p in check_paths(movie_id, chosen)] if chosen
+                     else [f"{IMG}/w1280{p}" for p in pick_backdrops(int(movie_id), limit=3)],
     }
