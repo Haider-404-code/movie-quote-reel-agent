@@ -51,6 +51,12 @@ INDEX_HTML = """<!doctype html>
   .tile a { color: #b9b4ff; display: block; }
   .suggest button { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 4px; padding: 8px; background: #1c1c26; text-align: left; }
   .suggest img, .suggest span.blank { width: 40px; height: 60px; border-radius: 4px; }
+  .steps { display: flex; gap: 6px; margin-bottom: 16px; }
+  .steps button { flex: 1; padding: 10px 4px; font-size: 14px; background: #2a2a38; }
+  .steps button.current { background: #6c63ff; font-weight: 700; }
+  [hidden] { display: none !important; }
+  .msg, #statusEl:not(:empty) { font-weight: 700; font-size: 16px; color: #ffe08a; background: #33290f; border-left: 5px solid #ffc933; border-radius: 6px; padding: 12px 14px; }
+  .next { display: block; margin-top: 24px; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
   footer p { margin: 4px 0; }
 </style>
@@ -59,14 +65,19 @@ INDEX_HTML = """<!doctype html>
 <main>
   <h1>Reel Quote Studio</h1>
   <p class="sub">Type a movie name to find a relatable quote for a reel.</p>
+  <nav id="stepsEl" class="steps"></nav>
+  <div id="statusEl"></div>
+  <section id="step1">
   <form id="searchForm">
     <input id="titleInput" placeholder="For example: Cast Away" autocomplete="off">
     <button type="submit">Search</button>
   </form>
   <div id="suggestEl" class="suggest"></div>
-  <div id="statusEl"></div>
   <div id="resultEl"></div>
-  <div id="quotesEl"></div>
+  </section>
+  <section id="step2" hidden><div id="quotesEl"></div></section>
+  <section id="step3" hidden><div id="picturesEl"></div></section>
+  <section id="step4" hidden><div id="reelEl"></div></section>
   <footer>
     <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     <p>Quote checks use text from Wikiquote, available under CC BY-SA.</p>
@@ -87,6 +98,44 @@ let captionBox = null;
 let currentCredit = "";
 let chosenImages = [];
 
+const picturesEl = document.getElementById("picturesEl");
+const reelEl = document.getElementById("reelEl");
+const stepNames = ["1. Movie", "2. Quote", "3. Pictures", "4. Reel"];
+let unlocked = 1;
+
+const stepButtons = stepNames.map(function (name, i) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name;
+  button.addEventListener("click", function () { showStep(i + 1); });
+  document.getElementById("stepsEl").appendChild(button);
+  return button;
+});
+
+function showStep(number) {
+  stepButtons.forEach(function (button, i) {
+    document.getElementById("step" + (i + 1)).hidden = i + 1 !== number;
+    button.className = i + 1 === number ? "current" : "";
+    button.disabled = i + 1 > unlocked;
+  });
+  statusEl.textContent = "";
+  window.scrollTo(0, 0);
+}
+
+function resetSteps() {
+  unlocked = 1;
+  quotesEl.textContent = "";
+  picturesEl.textContent = "";
+  reelEl.textContent = "";
+  showStep(1);
+}
+
+function nextButton(text, step) {
+  const button = make("button", text, "next");
+  button.addEventListener("click", function () { showStep(step); });
+  return button;
+}
+
 function make(tag, text, cls) {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
@@ -97,8 +146,8 @@ function make(tag, text, cls) {
 function showMovie(m) {
   currentMovie = m;
   selectedOption = null;
+  resetSteps();
   resultEl.textContent = "";
-  quotesEl.textContent = "";
   const card = make("div", null, "card");
   if (m.poster) {
     const img = make("img", null, "poster");
@@ -138,6 +187,8 @@ async function findQuotes(button) {
     } else {
       statusEl.textContent = "";
       showQuotes(data);
+      unlocked = 2;
+      showStep(2);
     }
   } catch (err) {
     statusEl.textContent = "Could not reach the server.";
@@ -163,7 +214,7 @@ async function showPicker(box) {
     if (!res.ok) throw new Error();
     const data = await res.json();
     box.textContent = "";
-    box.appendChild(make("p", "Click up to 2 pictures for the reel: the first is the opening, the second sits behind the quote. Skip this to choose automatically.", "note"));
+    box.appendChild(make("p", "Click up to 2 pictures for the reel: the first is the opening, the second sits behind the quote. Skip this to choose automatically.", "msg"));
     const tiles = [];
     function refresh() {
       tiles.forEach(function (t) {
@@ -251,15 +302,15 @@ async function makeReel(button, box, withMusic, moodSelect) {
       setCaptionCredit(credit);
       if (credit) {
         box.appendChild(make("p", credit, "note"));
-        box.appendChild(make("p", "The music credit was added to your caption below. Keep it when you post.", "note"));
+        box.appendChild(make("p", "The music credit was added to your caption below. Keep it when you post.", "msg"));
       } else if (withMusic) {
         const why = res.headers.get("X-Music-Status");
         let text = "No suitable free music was found this time, so the reel is silent. Click Make reel again to try another track, or add a track in Instagram.";
         if (why === "rate_limited") text = "The free music service is busy (it limits how fast we can ask). Wait a minute, then click Make reel again. Or add a track in Instagram.";
         if (why === "error") text = "The free music service had a problem, so the reel is silent. Click Make reel again to retry.";
-        box.appendChild(make("p", text, "note"));
+        box.appendChild(make("p", text, "msg"));
       } else {
-        box.appendChild(make("p", "This reel has no music. Add a track in Instagram when you post.", "note"));
+        box.appendChild(make("p", "This reel has no music. Add a track in Instagram when you post.", "msg"));
       }
       statusEl.textContent = "";
     }
@@ -280,6 +331,10 @@ function wikiLink(page) {
 
 function showQuotes(data) {
   quotesEl.textContent = "";
+  picturesEl.textContent = "";
+  reelEl.textContent = "";
+  const toPictures = nextButton("Next: choose pictures", 3);
+  toPictures.disabled = true;
   quotesEl.appendChild(make("h3", "Quote options"));
   const note = make("p", null, "note");
   if (data.wikiquote.found) {
@@ -309,7 +364,6 @@ function showQuotes(data) {
   });
   moodLabel.appendChild(moodSelect);
   reelBtn.disabled = true;
-  const reelHint = make("p", "Pick a quote above to enable this.", "note");
   const reelBox = make("div", null, "reelbox");
   reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked, moodSelect); });
 
@@ -335,32 +389,38 @@ function showQuotes(data) {
       card.classList.add("selected");
       choose.textContent = "Selected";
       reelBtn.disabled = false;
-      reelHint.textContent = "";
+      reelBox.textContent = "";
+      setCaptionCredit("");
+      toPictures.disabled = false;
+      unlocked = 4;
+      stepButtons.forEach(function (b) { b.disabled = false; });   // no jump to the top
     });
     card.appendChild(choose);
     cards.push({ node: card, button: choose });
     quotesEl.appendChild(card);
   });
 
-  quotesEl.appendChild(make("h3", "Pictures and cover"));
+  quotesEl.appendChild(toPictures);
+
+  picturesEl.appendChild(make("h3", "Pictures and cover"));
   chosenImages = [];
   const picker = make("div");
-  quotesEl.appendChild(picker);
+  picturesEl.appendChild(picker);
   showPicker(picker);
+  picturesEl.appendChild(nextButton("Next: make the reel", 4));
 
-  quotesEl.appendChild(make("h3", "Reel"));
-  quotesEl.appendChild(musicLabel);
-  quotesEl.appendChild(moodLabel);
-  quotesEl.appendChild(reelBtn);
-  quotesEl.appendChild(reelHint);
-  quotesEl.appendChild(reelBox);
+  reelEl.appendChild(make("h3", "Reel"));
+  reelEl.appendChild(musicLabel);
+  reelEl.appendChild(moodLabel);
+  reelEl.appendChild(reelBtn);
+  reelEl.appendChild(reelBox);
 
-  quotesEl.appendChild(make("h3", "Caption"));
+  reelEl.appendChild(make("h3", "Caption"));
   const box = make("textarea");
   captionBox = box;
   currentCredit = "";
   box.value = data.caption + "\\n\\n" + data.hashtags.join(" ");
-  quotesEl.appendChild(box);
+  reelEl.appendChild(box);
   const copy = make("button", "Copy caption", "secondary");
   copy.style.marginTop = "8px";
   copy.addEventListener("click", function () {
@@ -369,7 +429,7 @@ function showQuotes(data) {
       function () { copy.textContent = "Copy failed"; }
     );
   });
-  quotesEl.appendChild(copy);
+  reelEl.appendChild(copy);
 }
 
 const suggestEl = document.getElementById("suggestEl");
@@ -384,9 +444,9 @@ function clearSuggestions() {
 
 async function loadMovie(query) {
   clearSuggestions();
+  resetSteps();
   statusEl.textContent = "Searching…";
   resultEl.textContent = "";
-  quotesEl.textContent = "";
   try {
     const res = await fetch("/api/movie?" + query);
     const data = await res.json();
