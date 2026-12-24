@@ -39,6 +39,7 @@ INDEX_HTML = """<!doctype html>
   .hook { color: #b9b4ff; }
   .quote button { margin-top: 12px; padding: 8px 16px; font-size: 14px; }
   textarea { width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px; border-radius: 8px; border: 1px solid #3a3a4a; background: #1c1c26; color: #eee; font-size: 15px; }
+  select { background: #1c1c26; color: #eee; border: 1px solid #3a3a4a; border-radius: 6px; padding: 4px 8px; }
   .musicopt { display: block; margin: 8px 0 12px; font-size: 14px; color: #c8c8d4; }
   .reelbox { margin: 12px 0; }
   .reelbox video { width: 320px; max-width: 100%; border-radius: 12px; display: block; margin-bottom: 8px; }
@@ -75,6 +76,7 @@ let currentMovie = null;
 let selectedOption = null;
 let lastVideoUrl = null;
 let captionBox = null;
+let currentCredit = "";
 
 function make(tag, text, cls) {
   const node = document.createElement(tag);
@@ -134,7 +136,18 @@ async function findQuotes(button) {
   button.disabled = false;
 }
 
-async function makeReel(button, box, withMusic) {
+function setCaptionCredit(credit) {
+  // Keep exactly one music credit in the caption: remove the previous one, then add the new one.
+  if (!captionBox) return;
+  if (currentCredit) {
+    captionBox.value = captionBox.value.replace("\\n\\n" + currentCredit, "").replace(currentCredit, "");
+  }
+  currentCredit = credit || "";
+  if (currentCredit) captionBox.value = captionBox.value + "\\n\\n" + currentCredit;
+}
+
+async function makeReel(button, box, withMusic, moodSelect) {
+  const manualMood = moodSelect.value && moodSelect.value !== "auto";
   if (!selectedOption) return;
   button.disabled = true;
   box.textContent = "";
@@ -148,7 +161,9 @@ async function makeReel(button, box, withMusic) {
         quote: selectedOption.quote,
         character: (selectedOption.character || "").slice(0, 60),
         hook: (selectedOption.hook || "").slice(0, 80),
-        mood: selectedOption.mood || "relatable",
+        mood: manualMood ? moodSelect.value : (selectedOption.mood || "relatable"),
+        music_terms: manualMood ? [] : (selectedOption.music_terms || []),
+        strict_mood: Boolean(manualMood),
         with_music: withMusic
       })
     });
@@ -175,14 +190,16 @@ async function makeReel(button, box, withMusic) {
       box.appendChild(link);
       const creditHeader = res.headers.get("X-Music-Credit");
       const credit = creditHeader ? decodeURIComponent(creditHeader) : "";
+      setCaptionCredit(credit);
       if (credit) {
         box.appendChild(make("p", credit, "note"));
-        if (captionBox && captionBox.value.indexOf(credit) === -1) {
-          captionBox.value = captionBox.value + "\\n\\n" + credit;
-        }
         box.appendChild(make("p", "The music credit was added to your caption below. Keep it when you post.", "note"));
       } else if (withMusic) {
-        box.appendChild(make("p", "No suitable free music was found this time, so the reel is silent. Try again, or add a track in Instagram.", "note"));
+        const why = res.headers.get("X-Music-Status");
+        let text = "No suitable free music was found this time, so the reel is silent. Click Make reel again to try another track, or add a track in Instagram.";
+        if (why === "rate_limited") text = "The free music service is busy (it limits how fast we can ask). Wait a minute, then click Make reel again. Or add a track in Instagram.";
+        if (why === "error") text = "The free music service had a problem, so the reel is silent. Click Make reel again to retry.";
+        box.appendChild(make("p", text, "note"));
       } else {
         box.appendChild(make("p", "This reel has no music. Add a track in Instagram when you post.", "note"));
       }
@@ -223,10 +240,20 @@ function showQuotes(data) {
   musicCheck.checked = true;
   musicLabel.appendChild(musicCheck);
   musicLabel.appendChild(document.createTextNode(" Add free background music (the credit is added to your caption)"));
+  const moodLabel = make("label", null, "musicopt");
+  moodLabel.appendChild(document.createTextNode("Music mood: "));
+  const moodSelect = make("select");
+  [["auto", "Auto (matches the quote)"], ["sad", "Sad"], ["heartbreak", "Heartbreak"], ["funny", "Funny"],
+   ["relatable", "Chill"], ["hope", "Hopeful"], ["mystery", "Mystery"], ["rock", "Rock"]].forEach(function (pair) {
+    const option = make("option", pair[1]);
+    option.value = pair[0];
+    moodSelect.appendChild(option);
+  });
+  moodLabel.appendChild(moodSelect);
   reelBtn.disabled = true;
   const reelHint = make("p", "Pick a quote above to enable this.", "note");
   const reelBox = make("div", null, "reelbox");
-  reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked); });
+  reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked, moodSelect); });
 
   const cards = [];
   data.options.forEach(function (o) {
@@ -239,6 +266,7 @@ function showQuotes(data) {
     card.appendChild(badges);
     if (o.why) card.appendChild(make("p", o.why, "why"));
     if (o.hook) card.appendChild(make("p", "Hook: " + o.hook, "hook"));
+    if (o.music_terms && o.music_terms.length) card.appendChild(make("p", "Music style: " + o.music_terms.join(", "), "hook"));
     const choose = make("button", "Use this quote", "secondary");
     choose.addEventListener("click", function () {
       selectedOption = o;
@@ -258,6 +286,7 @@ function showQuotes(data) {
 
   quotesEl.appendChild(make("h3", "Reel"));
   quotesEl.appendChild(musicLabel);
+  quotesEl.appendChild(moodLabel);
   quotesEl.appendChild(reelBtn);
   quotesEl.appendChild(reelHint);
   quotesEl.appendChild(reelBox);
@@ -265,6 +294,7 @@ function showQuotes(data) {
   quotesEl.appendChild(make("h3", "Caption"));
   const box = make("textarea");
   captionBox = box;
+  currentCredit = "";
   box.value = data.caption + "\\n\\n" + data.hashtags.join(" ");
   quotesEl.appendChild(box);
   const copy = make("button", "Copy caption", "secondary");

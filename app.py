@@ -63,6 +63,8 @@ class ReelRequest(BaseModel):
     character: str = Field(default="", max_length=60)
     hook: str = Field(default="", max_length=80)
     mood: str = Field(default="relatable", max_length=20)
+    music_terms: list[str] = Field(default_factory=list)
+    strict_mood: bool = False          # True when you pick the mood yourself
     with_music: bool = True
 
 
@@ -100,7 +102,7 @@ def make_reel(req: ReelRequest):
 
         credit = None
         if req.with_music:
-            track = music.find_track(req.mood)               # None if nothing suitable turns up in time
+            track = music.find_track(req.mood, req.music_terms[:3], strict=req.strict_mood)   # None if nothing suitable turns up in time
             if track:
                 audio = Path(tmp) / "song.audio"
                 audio.write_bytes(track["audio"])
@@ -114,6 +116,8 @@ def make_reel(req: ReelRequest):
     headers = {"Content-Disposition": 'inline; filename="reel.mp4"'}
     if credit:                                               # percent-encoded, because headers must be plain ASCII
         headers["X-Music-Credit"] = urllib.parse.quote(credit, safe="")
+    elif req.with_music:
+        headers["X-Music-Status"] = music.last_problem or "none_found"    # why the reel is silent
     return Response(content=data, media_type="video/mp4", headers=headers)
 
 
