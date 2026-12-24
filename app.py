@@ -34,22 +34,34 @@ def home():
 
 
 @app.get("/api/movie")
-def movie(title: str):
+def movie(title: str = "", movie_id: Optional[int] = None):
     """Look up a movie by name: title, year, overview, poster and a few backdrops."""
     title = title.strip()
-    if not title:
+    if not title and not movie_id:
         raise HTTPException(status_code=400, detail="Please type a movie name.")
     try:
-        return tmdb.lookup(title)
+        return tmdb.lookup(title, movie_id=movie_id)
+    except tmdb.MovieError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@app.get("/api/suggest")
+def suggest_movies(title: str):
+    """Movie names to choose from while the user types."""
+    title = title.strip()[:100]
+    if len(title) < 2:
+        return []
+    try:
+        return tmdb.suggest_titles(title)
     except tmdb.MovieError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
 
 
 @app.get("/api/quotes")
-def movie_quotes(title: str, year: Optional[str] = None):
+def movie_quotes(title: str, year: Optional[str] = None, movie_id: Optional[int] = None):
     """Suggest relatable quotes: the AI proposes, Wikiquote verifies, a second AI call reviews."""
     try:
-        found = tmdb.lookup(title.strip(), year)
+        found = tmdb.lookup(title.strip(), year, movie_id)
         return quotes.suggest(found)
     except tmdb.MovieError as e:
         raise HTTPException(status_code=e.status, detail=str(e))

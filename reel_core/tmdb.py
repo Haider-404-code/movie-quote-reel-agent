@@ -50,9 +50,17 @@ def pick_backdrops(movie_id, limit=4):
     return [b["file_path"] for b in pool[:limit]]
 
 
-def lookup(title, year=None):
-    """Everything the website needs to show about a movie."""
-    movie = find_movie(title, year)
+def suggest_titles(text, limit=8):
+    """Movies with the same or a similar name, for the list under the search box."""
+    found = _get("/search/movie", query=text, include_adult="false").get("results", [])[:limit]
+    return [{"id": m["id"], "title": m["title"], "year": (m.get("release_date") or "")[:4] or "n/a",
+             "thumb": f"{IMG}/w92{m['poster_path']}" if m.get("poster_path") else None}
+            for m in found]
+
+
+def lookup(title, year=None, movie_id=None):
+    """Everything the website needs to show about a movie. An id picks that exact movie."""
+    movie = _get(f"/movie/{int(movie_id)}") if movie_id else find_movie(title, year)
     if not movie:
         raise MovieError(f"No movie found for “{title}”.")
     year = (movie.get("release_date") or "")[:4] or "n/a"

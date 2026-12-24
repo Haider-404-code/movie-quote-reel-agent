@@ -49,6 +49,8 @@ INDEX_HTML = """<!doctype html>
   .tile img { width: 100%; height: 190px; object-fit: cover; border-radius: 8px; border: 3px solid transparent; box-sizing: border-box; cursor: pointer; }
   .tile img.picked { border-color: #6c63ff; }
   .tile a { color: #b9b4ff; display: block; }
+  .suggest button { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 4px; padding: 8px; background: #1c1c26; text-align: left; }
+  .suggest img, .suggest span.blank { width: 40px; height: 60px; border-radius: 4px; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
   footer p { margin: 4px 0; }
 </style>
@@ -61,6 +63,7 @@ INDEX_HTML = """<!doctype html>
     <input id="titleInput" placeholder="For example: Cast Away" autocomplete="off">
     <button type="submit">Search</button>
   </form>
+  <div id="suggestEl" class="suggest"></div>
   <div id="statusEl"></div>
   <div id="resultEl"></div>
   <div id="quotesEl"></div>
@@ -125,7 +128,7 @@ async function findQuotes(button) {
   button.disabled = true;
   quotesEl.textContent = "";
   statusEl.textContent = "Finding and checking quotes. This can take up to 30 seconds…";
-  let url = "/api/quotes?title=" + encodeURIComponent(currentMovie.title);
+  let url = "/api/quotes?title=" + encodeURIComponent(currentMovie.title) + "&movie_id=" + currentMovie.id;
   if (/^[0-9]{4}$/.test(currentMovie.year)) url += "&year=" + currentMovie.year;
   try {
     const res = await fetch(url);
@@ -369,15 +372,23 @@ function showQuotes(data) {
   quotesEl.appendChild(copy);
 }
 
-formEl.addEventListener("submit", async function (event) {
-  event.preventDefault();
-  const title = inputEl.value.trim();
-  if (!title) return;
+const suggestEl = document.getElementById("suggestEl");
+let typingTimer = null;
+let latestSearch = 0;
+
+function clearSuggestions() {
+  clearTimeout(typingTimer);
+  latestSearch += 1;
+  suggestEl.textContent = "";
+}
+
+async function loadMovie(query) {
+  clearSuggestions();
   statusEl.textContent = "Searching…";
   resultEl.textContent = "";
   quotesEl.textContent = "";
   try {
-    const res = await fetch("/api/movie?title=" + encodeURIComponent(title));
+    const res = await fetch("/api/movie?" + query);
     const data = await res.json();
     if (!res.ok) {
       statusEl.textContent = data.detail || "Something went wrong.";
@@ -388,6 +399,46 @@ formEl.addEventListener("submit", async function (event) {
   } catch (err) {
     statusEl.textContent = "Could not reach the server.";
   }
+}
+
+inputEl.addEventListener("input", function () {
+  clearSuggestions();
+  const text = inputEl.value.trim();
+  if (text.length < 2) return;
+  const mine = latestSearch;
+  typingTimer = setTimeout(async function () {
+    try {
+      const res = await fetch("/api/suggest?title=" + encodeURIComponent(text));
+      if (!res.ok) return;
+      const movies = await res.json();
+      if (mine !== latestSearch) return;
+      movies.forEach(function (m) {
+        const item = make("button");
+        item.type = "button";
+        if (m.thumb) {
+          const img = make("img");
+          img.src = m.thumb;
+          img.alt = "";
+          item.appendChild(img);
+        } else {
+          item.appendChild(make("span", null, "blank"));
+        }
+        item.appendChild(make("span", m.title + " (" + m.year + ")"));
+        item.addEventListener("click", function () {
+          inputEl.value = m.title;
+          loadMovie("movie_id=" + m.id);
+        });
+        suggestEl.appendChild(item);
+      });
+    } catch (err) {}
+  }, 300);
+});
+
+formEl.addEventListener("submit", async function (event) {
+  event.preventDefault();
+  const title = inputEl.value.trim();
+  if (!title) return;
+  loadMovie("title=" + encodeURIComponent(title));
 });
 </script>
 </body>
