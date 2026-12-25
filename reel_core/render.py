@@ -175,8 +175,8 @@ def render_reel(out_path, *, title, year, quote, character, hook, backdrops, pos
                          top_shade=0.2, bottom_shade=0.3)
 
     # ---- Scene A text
-    hook_text = (hook or title).strip()
-    size, lines = fit_lines(hook_text, (60, 54, 48, 42, 36), 4)
+    hook_text = (hook or "").strip()          # empty means you chose no hook line
+    size, lines = fit_lines(hook_text, (60, 54, 48, 42, 36), 4) if hook_text else (60, [])
     hook_layers = [text_layer(line, size) for line in lines]
     hook_gap = round(size * 1.3)
     hook_top = 470 - (len(hook_layers) * hook_gap) // 2

@@ -97,11 +97,11 @@ Candidates:
 - doubt: true if the wording may be inexact, the speaker may be wrong, or it may not be from this movie. Be strict.
 - score: 1 to 10 for how engaging and relatable it is for Gen Z.
 - why: one short sentence on why it resonates, with no spoilers.
-- hook: an on-screen hook of at most 8 words about the feeling (for example "When you're overthinking at 2am"). Make no claims about the movie.
+- hooks: 3 different on-screen hooks, each at most 8 words, about the feeling (for example "When you're overthinking at 2am"). Make no claims about the movie.
 - mood: one of {", ".join(MOODS)}.
 - music: 3 short phrases (2 or 3 words each) describing the sound of background music that would fit this line's feeling and the style of this movie's score, such as instruments, tempo and texture (for example "slow piano", "warm strings", "sparse ambient"). Never name artists, songs or movies.
 Also write caption: exactly two short, spoiler-free sentences describing the movie, and hashtags: 8 relevant hashtags.
-Return JSON only, in this shape: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "hook": "...", "mood": "sad", "music": ["slow piano", "warm strings", "sparse ambient"]}}], "caption": "...", "hashtags": ["#..."]}}"""
+Return JSON only, in this shape: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "hooks": ["...", "...", "..."], "mood": "sad", "music": ["slow piano", "warm strings", "sparse ambient"]}}], "caption": "...", "hashtags": ["#..."]}}"""
 
 
 def suggest(movie, limit=3):
@@ -137,9 +137,11 @@ def suggest(movie, limit=3):
             score = 5.0
         doubt = bool(r.get("doubt", False))
         mood = r.get("mood") if r.get("mood") in MOODS else "relatable"
-        options.append({**c, "ai_doubt": doubt, "ai_score": score, "mood": mood,
+        raw = r.get("hooks") if isinstance(r.get("hooks"), list) else []
+        hooks = list(dict.fromkeys(str(h).strip()[:80] for h in raw if str(h).strip()))[:3]
+        options.append({**c, "hooks": hooks, "ai_doubt": doubt, "ai_score": score, "mood": mood,
                         "music_terms": clean_terms(r.get("music")),
-                        "why": str(r.get("why", "")).strip(), "hook": str(r.get("hook", "")).strip(),
+                        "why": str(r.get("why", "")).strip(), "hook": hooks[0] if hooks else "",
                         "rank": score + LABEL_BONUS[c["label"]] - (2.0 if doubt else 0.0)})
     options.sort(key=lambda o: o["rank"], reverse=True)
 

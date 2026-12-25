@@ -57,6 +57,9 @@ INDEX_HTML = """<!doctype html>
   [hidden] { display: none !important; }
   .msg, #statusEl:not(:empty) { font-weight: 700; font-size: 16px; color: #ffe08a; background: #33290f; border-left: 5px solid #ffc933; border-radius: 6px; padding: 12px 14px; }
   .next { display: block; margin-top: 24px; }
+  .choice { display: block; margin: 6px 0; font-size: 15px; color: #b9b4ff; cursor: pointer; }
+  .choice input { flex: none; margin-right: 8px; }
+  .own input { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; }
   footer { margin-top: 48px; font-size: 13px; color: #8a8a98; }
   footer p { margin: 4px 0; }
 </style>
@@ -169,6 +172,15 @@ function showMovie(m) {
   const findBtn = make("button", "Find quotes");
   findBtn.addEventListener("click", function () { findQuotes(findBtn); });
   info.appendChild(findBtn);
+  const ownBtn = make("button", "Write my own quote", "secondary");
+  ownBtn.style.marginLeft = "8px";
+  ownBtn.addEventListener("click", function () {
+    showQuotes({ movie: { title: m.title }, wikiquote: { found: false }, options: [],
+                 caption: m.title + " (" + m.year + ")", hashtags: ["#movies", "#moviequotes", "#reels"] });
+    unlocked = 2;
+    showStep(2);
+  });
+  info.appendChild(ownBtn);
   card.appendChild(info);
   resultEl.appendChild(card);
 }
@@ -337,7 +349,9 @@ function showQuotes(data) {
   toPictures.disabled = true;
   quotesEl.appendChild(make("h3", "Quote options"));
   const note = make("p", null, "note");
-  if (data.wikiquote.found) {
+  if (!data.options.length) {
+    note.textContent = "Write your own quote below.";
+  } else if (data.wikiquote.found) {
     note.appendChild(document.createTextNode("Checked against the Wikiquote page "));
     note.appendChild(wikiLink(data.wikiquote.page));
     note.appendChild(document.createTextNode(". Verified means the line was found there."));
@@ -368,6 +382,21 @@ function showQuotes(data) {
   reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked, moodSelect); });
 
   const cards = [];
+  function select(option, node, button, doneText) {
+    selectedOption = option;
+    cards.forEach(function (c) {
+      c.node.classList.remove("selected");
+      c.button.textContent = c.text;
+    });
+    node.classList.add("selected");
+    button.textContent = doneText;
+    reelBtn.disabled = false;
+    reelBox.textContent = "";
+    setCaptionCredit("");
+    toPictures.disabled = false;
+    unlocked = 4;
+    stepButtons.forEach(function (b) { b.disabled = false; });   // no jump to the top
+  }
   data.options.forEach(function (o) {
     const card = make("div", null, "quote");
     card.appendChild(make("blockquote", "\\u201c" + o.quote + "\\u201d"));
@@ -377,29 +406,55 @@ function showQuotes(data) {
     if (o.ai_doubt) badges.appendChild(make("span", "AI doubts the exact wording", "badge doubt"));
     card.appendChild(badges);
     if (o.why) card.appendChild(make("p", o.why, "why"));
-    if (o.hook) card.appendChild(make("p", "Hook: " + o.hook, "hook"));
+    const choices = (o.hooks || []).concat([""]);
+    o.hook = choices[0];
+    choices.forEach(function (text) {
+      const label = make("label", null, "choice");
+      const radio = make("input");
+      radio.type = "radio";
+      radio.name = "hook" + cards.length;
+      radio.checked = text === o.hook;
+      radio.addEventListener("change", function () {
+        o.hook = text;
+        if (selectedOption === o) reelBox.textContent = "";
+      });
+      label.appendChild(radio);
+      label.appendChild(document.createTextNode(text || "No hook line"));
+      card.appendChild(label);
+    });
     if (o.music_terms && o.music_terms.length) card.appendChild(make("p", "Music style: " + o.music_terms.join(", "), "hook"));
     const choose = make("button", "Use this quote", "secondary");
-    choose.addEventListener("click", function () {
-      selectedOption = o;
-      cards.forEach(function (c) {
-        c.node.classList.remove("selected");
-        c.button.textContent = "Use this quote";
-      });
-      card.classList.add("selected");
-      choose.textContent = "Selected";
-      reelBtn.disabled = false;
-      reelBox.textContent = "";
-      setCaptionCredit("");
-      toPictures.disabled = false;
-      unlocked = 4;
-      stepButtons.forEach(function (b) { b.disabled = false; });   // no jump to the top
-    });
+    choose.addEventListener("click", function () { select(o, card, choose, "Selected"); });
     card.appendChild(choose);
-    cards.push({ node: card, button: choose });
+    cards.push({ node: card, button: choose, text: "Use this quote" });
     quotesEl.appendChild(card);
   });
 
+  const own = make("div", null, "quote own");
+  own.appendChild(make("h3", "Your own quote"));
+  function field(placeholder, max) {
+    const input = make("input");
+    input.placeholder = placeholder;
+    input.maxLength = max;
+    own.appendChild(input);
+    return input;
+  }
+  const ownQuote = field("Quote", 220);
+  const ownWho = field("Who says it (optional)", 60);
+  const ownHook = field("Hook line (leave empty for none)", 80);
+  const ownUse = make("button", "Use my quote", "secondary");
+  const ownError = make("p", null, "why");
+  ownUse.addEventListener("click", function () {
+    const text = ownQuote.value.trim();
+    ownError.textContent = text ? "" : "Type your quote first.";
+    if (!text) return;
+    select({ quote: text, character: ownWho.value.trim(), hook: ownHook.value.trim(), mood: "relatable", music_terms: [] },
+           own, ownUse, "Selected (click again after editing)");
+  });
+  own.appendChild(ownUse);
+  own.appendChild(ownError);
+  cards.push({ node: own, button: ownUse, text: "Use my quote" });
+  quotesEl.appendChild(own);
   quotesEl.appendChild(toPictures);
 
   picturesEl.appendChild(make("h3", "Pictures and cover"));
