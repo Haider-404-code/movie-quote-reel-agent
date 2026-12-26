@@ -100,6 +100,7 @@ let lastVideoUrl = null;
 let captionBox = null;
 let currentCredit = "";
 let chosenImages = [];
+let styleSelect = null;
 
 const picturesEl = document.getElementById("picturesEl");
 const reelEl = document.getElementById("reelEl");
@@ -171,6 +172,17 @@ function showMovie(m) {
   info.appendChild(row);
   const findBtn = make("button", "Find dialogues");
   findBtn.addEventListener("click", function () { findQuotes(findBtn); });
+  const styleLabel = make("label", "Dialogue type: ", "musicopt");
+  styleSelect = make("select");
+  [["any", "Any (a mix)"], ["funny", "Funny"], ["sad", "Sad"], ["happy", "Happy"], ["lesson", "Life lesson"],
+   ["romantic", "Romantic"]].forEach(function (pair) {
+    const option = make("option", pair[1]);
+    option.value = pair[0];
+    styleSelect.appendChild(option);
+  });
+  styleSelect.value = "any";
+  styleLabel.appendChild(styleSelect);
+  info.appendChild(styleLabel);
   info.appendChild(findBtn);
   const ownBtn = make("button", "Write my own dialogue", "secondary");
   ownBtn.style.marginLeft = "8px";
@@ -189,7 +201,7 @@ async function findQuotes(button) {
   button.disabled = true;
   quotesEl.textContent = "";
   statusEl.textContent = "Finding and checking quotes. This can take up to 30 seconds…";
-  let url = "/api/quotes?title=" + encodeURIComponent(currentMovie.title) + "&movie_id=" + currentMovie.id;
+  let url = "/api/quotes?title=" + encodeURIComponent(currentMovie.title) + "&movie_id=" + currentMovie.id + "&style=" + styleSelect.value;
   if (/^[0-9]{4}$/.test(currentMovie.year)) url += "&year=" + currentMovie.year;
   try {
     const res = await fetch(url);
@@ -421,7 +433,7 @@ function showQuotes(data) {
     cards.push({ node: card, button: choose });
     quotesEl.appendChild(card);
   }
-  quotesEl.appendChild(make("p", "You can edit any line. Edited lines are not checked.", "note"));
+  quotesEl.appendChild(make("p", "You can edit any line (edited lines are not checked). Type ... for a silent listener. For another type, go back to step 1.", "note"));
   data.options.forEach(function (o) { addCard(o, false); });
   addCard({ mood: "relatable", music_terms: [] }, true);
   quotesEl.appendChild(toPictures);

@@ -58,11 +58,12 @@ def suggest_movies(title: str):
 
 
 @app.get("/api/quotes")
-def movie_quotes(title: str, year: Optional[str] = None, movie_id: Optional[int] = None):
+def movie_quotes(title: str, year: Optional[str] = None, movie_id: Optional[int] = None,
+                 style: str = "any"):
     """Suggest relatable quotes: the AI proposes, Wikiquote verifies, a second AI call reviews."""
     try:
         found = tmdb.lookup(title.strip(), year, movie_id)
-        return quotes.suggest(found)
+        return quotes.suggest(found, style)
     except tmdb.MovieError as e:
         raise HTTPException(status_code=e.status, detail=str(e))
     except ai.AIError as e:

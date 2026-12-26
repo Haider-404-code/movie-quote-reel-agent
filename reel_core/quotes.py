@@ -60,10 +60,20 @@ def label_for(score, page_found):
     return "Unverified"
 
 
-def propose_prompt(movie, wiki_text):
+STYLES = {
+    "any": "a mix of different feelings",
+    "funny": "funny, witty",
+    "sad": "sad, emotional",
+    "happy": "happy, warm, uplifting",
+    "lesson": "carrying a clear life lesson",
+    "romantic": "romantic",
+}
+
+
+def propose_prompt(movie, wiki_text, style="any"):
     if wiki_text:
         source = ("Here is the real quotes page for this movie from Wikiquote. Choose lines that appear in "
-                  "it, copied exactly:\n<<<\n" + wiki_text[:12000] + "\n>>>")
+                  "it, copied exactly:\n<<<\n" + wiki_text[:60000] + "\n>>>")
     else:
         source = ("No Wikiquote text is available, so rely only on lines you are highly confident "
                   "are word-for-word correct.")
@@ -72,11 +82,14 @@ Movie: {movie['title']} ({movie['year']}). Plot summary, for context only: {movi
 
 {source}
 
-Propose up to 6 short two-line exchanges Gen Z would find engaging: one character says something and
-another replies immediately, in the same moment of the film.
+Propose up to 10 short two-line exchanges: one character speaks and another replies in the same moment.
+Type wanted: {STYLES[style]}. Every one must be relatable or teach something about life.
 Rules:
 - Exact wording from the film. Never invent, merge or pair lines from different moments.
-- Each line under 100 characters. Prefer exchanges where the reply is a surprise or hits emotionally.
+- Each line under 100 characters. Put the film's most famous and most loved moments first, especially between its main characters.
+- Variety: take them from different parts of the whole film and use different pairs of characters.
+- If one character says a great line while another only listens, use it: give that line, then the
+  listener as the second speaker with the quote "...". Never invent words for the listener.
 - Normal capitalization. Name each speaker.
 Return JSON only: {{"candidates": [{{"lines": [{{"character": "...", "quote": "..."}}, {{"character": "...", "quote": "..."}}]}}]}}"""
 
@@ -89,7 +102,7 @@ def review_prompt(movie, candidates):
 Movie: {movie['title']} ({movie['year']}). Plot summary: {movie['overview']}
 {listing}
 For each give: doubt (true if wording or speakers may be wrong, or the second line does not directly answer
-the first; be strict), score (1-10 engagement), why (one short spoiler-free sentence), mood (one of
+the first; a second line of "..." is a silent listener and is fine; be strict), score (1-10 engagement), why (one short spoiler-free sentence), mood (one of
 {", ".join(MOODS)}), music (3 phrases of 2-3 words describing fitting background music, no artists or titles).
 Also write caption (two short spoiler-free sentences about the movie) and 8 hashtags.
 Return JSON only: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "mood": "sad", "music": ["..."]}}], "caption": "...", "hashtags": ["#..."]}}"""
@@ -102,13 +115,13 @@ def follows(first, second, wiki_text):
     return any(a in row and any(b in later for later in rows[i:i + 3]) for i, row in enumerate(rows))
 
 
-def suggest(movie, limit=3):
+def suggest(movie, style="any", limit=4):
     """movie is the dictionary returned by tmdb.lookup()."""
     wiki = wikiquote.find_film_quotes(movie["title"], movie["year"])
     wiki_text = wiki["text"] if wiki else ""
 
     # Pass 1: the AI proposes lines
-    proposed = ai.ask_json(propose_prompt(movie, wiki_text), temperature=0.3).get("candidates", [])
+    proposed = ai.ask_json(propose_prompt(movie, wiki_text, style if style in STYLES else "any"), temperature=0.6).get("candidates", [])
     candidates, seen = [], set()
     for c in proposed:
         raw = c.get("lines") if isinstance(c, dict) else None
@@ -120,9 +133,12 @@ def suggest(movie, limit=3):
         if len(lines) != 2 or any(not x["text"] or len(x["text"]) > 120 for x in lines) or key in seen:
             continue
         seen.add(key)
-        score = min(match_score(x["text"], wiki_text) for x in lines)
+        spoken = [x["text"] for x in lines if x["text"].strip(". …")]
+        if not spoken or lines[0]["text"] not in spoken:
+            continue
+        score = min(match_score(t, wiki_text) for t in spoken)
         label = label_for(score, bool(wiki))
-        if label == "Verified" and not follows(lines[0]["text"], lines[1]["text"], wiki_text):
+        if label == "Verified" and len(spoken) == 2 and not follows(lines[0]["text"], lines[1]["text"], wiki_text):
             label = "Likely"                       # both real, but maybe not said to each other
         candidates.append({"lines": lines, "label": label})
     if not candidates:
@@ -145,6 +161,14 @@ def suggest(movie, limit=3):
                         "music_terms": clean_terms(r.get("music")), "why": str(r.get("why", "")).strip(),
                         "rank": score + LABEL_BONUS[c["label"]] - (2.0 if doubt else 0.0)})
     options.sort(key=lambda o: o["rank"], reverse=True)
+
+    varied, pairs = [], set()
+    for o in options:                                  # one per pair of speakers first
+        pair = frozenset(x["character"].lower() for x in o["lines"])
+        if pair not in pairs:
+            pairs.add(pair)
+            varied.append(o)
+    options = varied + [o for o in options if o not in varied]
 
     hashtags = [h if h.startswith("#") else "#" + h
                 for h in (str(x).strip().replace(" ", "") for x in review.get("hashtags", [])) if h][:8]
