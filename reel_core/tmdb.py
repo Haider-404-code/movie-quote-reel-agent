@@ -121,3 +121,19 @@ def reel_assets(movie_id, chosen=None):
         "backdrops": [f"{IMG}/original{p}" for p in check_paths(movie_id, chosen)] if chosen
                      else [f"{IMG}/w1280{p}" for p in pick_backdrops(int(movie_id), limit=3)],
     }
+
+
+def title_logo(movie_id):
+    """The movie's official title art, or None (then the reel writes the title as text)."""
+    try:
+        logos = _get(f"/movie/{int(movie_id)}/images", include_image_language="en").get("logos", [])
+        logos = [i for i in logos if i["file_path"].endswith(".png")]
+        best = max(logos, key=lambda i: i.get("vote_average", 0))
+        r = requests.get(f"{IMG}/w500{best['file_path']}", timeout=20)
+        r.raise_for_status()
+        img = Image.open(BytesIO(r.content)).convert("RGBA")
+        grey = img.convert("L").resize((100, 50)).getdata()
+        solid = [g for g, a in zip(grey, img.getchannel("A").resize((100, 50)).getdata()) if a > 128]
+        return img if solid and sum(solid) / len(solid) > 80 else None    # dark art would vanish
+    except (MovieError, requests.RequestException, OSError, ValueError, KeyError):
+        return None

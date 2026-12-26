@@ -169,10 +169,10 @@ function showMovie(m) {
     row.appendChild(img);
   });
   info.appendChild(row);
-  const findBtn = make("button", "Find quotes");
+  const findBtn = make("button", "Find dialogues");
   findBtn.addEventListener("click", function () { findQuotes(findBtn); });
   info.appendChild(findBtn);
-  const ownBtn = make("button", "Write my own quote", "secondary");
+  const ownBtn = make("button", "Write my own dialogue", "secondary");
   ownBtn.style.marginLeft = "8px";
   ownBtn.addEventListener("click", function () {
     showQuotes({ movie: { title: m.title }, wikiquote: { found: false }, options: [],
@@ -226,13 +226,13 @@ async function showPicker(box) {
     if (!res.ok) throw new Error();
     const data = await res.json();
     box.textContent = "";
-    box.appendChild(make("p", "Click up to 2 pictures for the reel: the first is the opening, the second sits behind the quote. Skip this to choose automatically.", "msg"));
+    box.appendChild(make("p", "Click up to 2 pictures for the reel: the first is the opening, the second shows with the reply. Skip this to choose automatically.", "msg"));
     const tiles = [];
     function refresh() {
       tiles.forEach(function (t) {
         const n = chosenImages.indexOf(t.path);
         t.img.className = n < 0 ? "" : "picked";
-        t.label.textContent = n < 0 ? "" : (n === 0 ? "1: opening" : "2: quote");
+        t.label.textContent = n < 0 ? "" : (n === 0 ? "1: first line" : "2: reply");
       });
     }
     [["Posters", data.posters], ["Scenes", data.scenes]].forEach(function (group) {
@@ -269,6 +269,11 @@ async function showPicker(box) {
 async function makeReel(button, box, withMusic, moodSelect) {
   const manualMood = moodSelect.value && moodSelect.value !== "auto";
   if (!selectedOption) return;
+  const lines = selectedOption.lines();
+  if (lines.some(function (l) { return !l.text; })) {
+    statusEl.textContent = "Fill in both lines in step 2 first.";
+    return;
+  }
   button.disabled = true;
   box.textContent = "";
   statusEl.textContent = "Building your reel. This can take up to a minute\u2026";
@@ -278,9 +283,7 @@ async function makeReel(button, box, withMusic, moodSelect) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         movie_id: currentMovie.id,
-        quote: selectedOption.quote,
-        character: (selectedOption.character || "").slice(0, 60),
-        hook: (selectedOption.hook || "").slice(0, 80),
+        lines: lines,
         mood: manualMood ? moodSelect.value : (selectedOption.mood || "relatable"),
         music_terms: manualMood ? [] : (selectedOption.music_terms || []),
         strict_mood: Boolean(manualMood),
@@ -347,10 +350,10 @@ function showQuotes(data) {
   reelEl.textContent = "";
   const toPictures = nextButton("Next: choose pictures", 3);
   toPictures.disabled = true;
-  quotesEl.appendChild(make("h3", "Quote options"));
+  quotesEl.appendChild(make("h3", "Dialogue options"));
   const note = make("p", null, "note");
   if (!data.options.length) {
-    note.textContent = "Write your own quote below.";
+    note.textContent = "Write your own dialogue below.";
   } else if (data.wikiquote.found) {
     note.appendChild(document.createTextNode("Checked against the Wikiquote page "));
     note.appendChild(wikiLink(data.wikiquote.page));
@@ -382,79 +385,45 @@ function showQuotes(data) {
   reelBtn.addEventListener("click", function () { makeReel(reelBtn, reelBox, musicCheck.checked, moodSelect); });
 
   const cards = [];
-  function select(option, node, button, doneText) {
-    selectedOption = option;
-    cards.forEach(function (c) {
-      c.node.classList.remove("selected");
-      c.button.textContent = c.text;
-    });
-    node.classList.add("selected");
-    button.textContent = doneText;
-    reelBtn.disabled = false;
-    reelBox.textContent = "";
-    setCaptionCredit("");
-    toPictures.disabled = false;
-    unlocked = 4;
-    stepButtons.forEach(function (b) { b.disabled = false; });   // no jump to the top
-  }
-  data.options.forEach(function (o) {
-    const card = make("div", null, "quote");
-    card.appendChild(make("blockquote", "\\u201c" + o.quote + "\\u201d"));
-    card.appendChild(make("div", o.character + " \\u2022 " + data.movie.title, "who"));
-    const badges = make("div");
-    badges.appendChild(make("span", o.label, "badge " + o.label));
-    if (o.ai_doubt) badges.appendChild(make("span", "AI doubts the exact wording", "badge doubt"));
-    card.appendChild(badges);
-    if (o.why) card.appendChild(make("p", o.why, "why"));
-    const choices = (o.hooks || []).concat([""]);
-    o.hook = choices[0];
-    choices.forEach(function (text) {
-      const label = make("label", null, "choice");
-      const radio = make("input");
-      radio.type = "radio";
-      radio.name = "hook" + cards.length;
-      radio.checked = text === o.hook;
-      radio.addEventListener("change", function () {
-        o.hook = text;
-        if (selectedOption === o) reelBox.textContent = "";
+  function addCard(o, own) {
+    const card = make("div", null, "quote own");
+    if (own) card.appendChild(make("h3", "Your own dialogue"));
+    else card.appendChild(make("span", o.label, "badge " + o.label));
+    if (o.ai_doubt) card.appendChild(make("span", "AI doubts this exchange", "badge doubt"));
+    const inputs = [0, 1].map(function (i) {
+      return ["character", "text"].map(function (key) {
+        const input = make("input");
+        input.placeholder = key === "text" ? (i ? "The reply" : "First line") : "Who says it (optional)";
+        input.maxLength = key === "text" ? 120 : 40;
+        input.value = own ? "" : o.lines[i][key];
+        input.addEventListener("input", function () { if (selectedOption && selectedOption.card === card) reelBox.textContent = ""; });
+        card.appendChild(input);
+        return input;
       });
-      label.appendChild(radio);
-      label.appendChild(document.createTextNode(text || "No hook line"));
-      card.appendChild(label);
     });
-    if (o.music_terms && o.music_terms.length) card.appendChild(make("p", "Music style: " + o.music_terms.join(", "), "hook"));
-    const choose = make("button", "Use this quote", "secondary");
-    choose.addEventListener("click", function () { select(o, card, choose, "Selected"); });
+    if (o.why) card.appendChild(make("p", o.why, "why"));
+    const choose = make("button", "Use this dialogue", "secondary");
+    choose.addEventListener("click", function () {
+      selectedOption = { card: card, mood: o.mood, music_terms: o.music_terms, lines: function () {
+        return inputs.map(function (p) { return { character: p[0].value.trim(), text: p[1].value.trim() }; });
+      } };
+      cards.forEach(function (x) { x.node.classList.remove("selected"); x.button.textContent = "Use this dialogue"; });
+      card.classList.add("selected");
+      choose.textContent = "Selected";
+      reelBtn.disabled = false;
+      reelBox.textContent = "";
+      setCaptionCredit("");
+      toPictures.disabled = false;
+      unlocked = 4;
+      stepButtons.forEach(function (b) { b.disabled = false; });
+    });
     card.appendChild(choose);
-    cards.push({ node: card, button: choose, text: "Use this quote" });
+    cards.push({ node: card, button: choose });
     quotesEl.appendChild(card);
-  });
-
-  const own = make("div", null, "quote own");
-  own.appendChild(make("h3", "Your own quote"));
-  function field(placeholder, max) {
-    const input = make("input");
-    input.placeholder = placeholder;
-    input.maxLength = max;
-    own.appendChild(input);
-    return input;
   }
-  const ownQuote = field("Quote", 220);
-  const ownWho = field("Who says it (optional)", 60);
-  const ownHook = field("Hook line (leave empty for none)", 80);
-  const ownUse = make("button", "Use my quote", "secondary");
-  const ownError = make("p", null, "why");
-  ownUse.addEventListener("click", function () {
-    const text = ownQuote.value.trim();
-    ownError.textContent = text ? "" : "Type your quote first.";
-    if (!text) return;
-    select({ quote: text, character: ownWho.value.trim(), hook: ownHook.value.trim(), mood: "relatable", music_terms: [] },
-           own, ownUse, "Selected (click again after editing)");
-  });
-  own.appendChild(ownUse);
-  own.appendChild(ownError);
-  cards.push({ node: own, button: ownUse, text: "Use my quote" });
-  quotesEl.appendChild(own);
+  quotesEl.appendChild(make("p", "You can edit any line. Edited lines are not checked.", "note"));
+  data.options.forEach(function (o) { addCard(o, false); });
+  addCard({ mood: "relatable", music_terms: [] }, true);
   quotesEl.appendChild(toPictures);
 
   picturesEl.appendChild(make("h3", "Pictures and cover"));

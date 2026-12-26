@@ -1,14 +1,11 @@
 """
 Builds the animated 12-second reel.
 
-Pillow draws every frame (zoom, crossfade, fading text) and pipes the raw pictures to ffmpeg,
-which turns them into an MP4. Timeline:
-
-   0 - 4.5 s   Scene A: a scene from the movie, slowly zooming, with the hook line
-   4 - 5 s     crossfade into Scene B (a darker, blurred scene)
-   5 - 12 s    poster appears, then the quote fades in line by line, then the character and title
+Pillow draws every frame and pipes the raw pictures to ffmpeg. Timeline:
+0-4 s first line of dialogue, 4-8 s the reply, 8-12 s poster and movie title.
 """
 
+import colorsys
 import subprocess
 import tempfile
 from pathlib import Path
@@ -165,79 +162,100 @@ def zoom_frame(cover, zoom, pan):
 
 
 # ------------------------------------------------------------------ the reel
-def render_reel(out_path, *, title, year, quote, character, hook, backdrops, poster, ffmpeg="ffmpeg"):
-    """Draw every frame and encode the MP4. backdrops: list of Pillow images; poster: image or None."""
+def accent_colour(img):
+    """A bright colour taken from the poster, used for the speakers' names."""
+    best, score = (255, 214, 102), 0.15
+    for count, (r, g, b) in img.convert("RGB").resize((60, 90)).quantize(8).convert("RGB").getcolors(5400):
+        h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        if s * v * (count / 5400) ** 0.3 > score:
+            score = s * v * (count / 5400) ** 0.3
+            best = tuple(int(x * 255) for x in colorsys.hsv_to_rgb(h, min(s, 0.6), 1.0))
+    return best
+
+
+def word_layer(word, size, fill=(255, 255, 255)):
+    """One word on a fixed-height strip, so that all words share the same baseline."""
+    font = load_font(size)
+    img = Image.new("RGBA", (int(font.getlength(word)) + 8, int(size * 1.4)), (0, 0, 0, 0))
+    ImageDraw.Draw(img).text((4, 2), word, font=font, fill=fill + (255,), stroke_width=3, stroke_fill=(0, 0, 0, 255))
+    return Layer(img)
+
+
+def subtitle(line, colour):
+    """Layers and positions for one line of dialogue. Longer lines get a smaller font."""
+    size, rows = fit_lines(line["text"].strip(), (46, 42, 38, 34), 3)
+    gap = round(size * 1.3)
+    top = 1020 - gap * len(rows)                  # above Instagram's bottom bar
+    words = []
+    for n, row in enumerate(rows):
+        x = (W - load_font(size).getlength(row)) / 2
+        for word in row.split():
+            words.append((word_layer(word, size), x - 4, top + n * gap))
+            x += load_font(size).getlength(word + " ")
+    name = line.get("character", "").strip().upper()
+    who = word_layer(name, 28, colour) if name else None
+    return words, who, top - 48
+
+
+def render_reel(out_path, *, title, year, lines, backdrops, poster, logo=None, ffmpeg="ffmpeg"):
+    """0-4 s first line, 4-8 s the reply, 8-12 s the movie's poster and title."""
     pics = list(backdrops) or ([poster] if poster else [])
     if not pics:
         raise RenderError("There were no images to build the reel from.")
-    cover_a = make_cover(pics[0], brightness=0.85)
-    cover_b = make_cover(pics[1] if len(pics) > 1 else pics[0], brightness=0.42, blur=7,
-                         top_shade=0.2, bottom_shade=0.3)
+    end_pic = poster or pics[0]
+    covers = [make_cover(pics[0], 0.9), make_cover(pics[1] if len(pics) > 1 else pics[0], 0.8),
+              make_cover(end_pic, 0.35, blur=14)]
+    colour = accent_colour(end_pic)
+    talk = [subtitle(line, colour) for line in lines[:2]]
+    card = poster_layer(poster, width=400) if poster else None
+    if logo:
+        logo = logo.copy()
+        logo.thumbnail((500, 190), Image.LANCZOS)
+        names = [Layer(logo)]
+    else:
+        size, rows = fit_lines(title, (56, 48, 40, 34), 2)
+        names = [text_layer(row, size) for row in rows]
+    names.append(text_layer(str(year), 30, fill=colour, stroke=2))
+    black = Image.new("RGB", (W, H))
 
-    # ---- Scene A text
-    hook_text = (hook or "").strip()          # empty means you chose no hook line
-    size, lines = fit_lines(hook_text, (60, 54, 48, 42, 36), 4) if hook_text else (60, [])
-    hook_layers = [text_layer(line, size) for line in lines]
-    hook_gap = round(size * 1.3)
-    hook_top = 470 - (len(hook_layers) * hook_gap) // 2
-    label_a = text_layer(f"{title}  \u2022  {year}", 30, fill=(225, 225, 235), stroke=2)
-    label_y = hook_top + len(hook_layers) * hook_gap + 28     # just under the hook, clear of Instagram's bottom bar
-
-    # ---- Scene B text
-    q_size, q_lines = fit_lines(f"\u201c{quote.strip()}\u201d", (56, 50, 44, 38, 34), 6)
-    q_layers = [text_layer(line, q_size) for line in q_lines]
-    q_gap = round(q_size * 1.3)
-    poster_l = poster_layer(poster) if poster else None
-    q_top = 500 if poster_l else max(300, (H - len(q_layers) * q_gap) // 2 - 60)
-    who_layer = text_layer(f"\u2014 {character}" if character else "", 34, fill=(190, 185, 255), stroke=2) if character else None
-    movie_layer = text_layer(f"{title} ({year})", 28, fill=(215, 215, 225), stroke=2)
-    q_end = q_top + len(q_layers) * q_gap
-    last_line_start = 5.3 + 0.45 * (len(q_layers) - 1)
-
-    black = Image.new("RGB", (W, H), (0, 0, 0))
+    def scene(i, t):
+        k = clamp((t - 4 * i) / 4.4)
+        zoom, pan = [(1.0 + 0.12 * k, 0), (1.1, -0.7 + 1.4 * k), (1.0 + 0.06 * k, 0)][i]
+        frame = zoom_frame(covers[i], zoom, pan)
+        if i < 2:
+            words, who, who_y = talk[i]
+            start = 4 * i + 0.5
+            step = min(0.22, 2.2 / max(1, len(words)))           # all words appear within 2.2 s
+            if who:
+                who.paste_on(frame, (W - who.size[0]) // 2, who_y, ramp(t, start - 0.3, start))
+            for n, (layer, x, y) in enumerate(words):
+                layer.paste_on(frame, x, y, ramp(t, start + n * step, start + n * step + 0.2))
+        else:
+            p = ramp(t, 8.2, 9.0)
+            y = 170
+            if card:
+                card.paste_on(frame, (W - card.size[0]) // 2, y + 20 * (1 - p), p)
+                y += card.size[1] + 40
+            else:
+                y = 500
+            for layer in names:
+                layer.paste_on(frame, (W - layer.size[0]) // 2, y, ramp(t, 8.8, 9.4))
+                y += layer.size[1] + 14
+        return frame
 
     def draw_frame(t):
-        # --- backgrounds with a slow zoom, then a crossfade A -> B
-        b_amount = ramp(t, 4.0, 5.0)
-        a = zoom_frame(cover_a, 1.0 + 0.10 * clamp(t / 5.0), -0.3 + 0.6 * clamp(t / 5.0)) if b_amount < 1 else None
-        k = clamp((t - 4.0) / 8.0)
-        b = zoom_frame(cover_b, 1.0 + 0.08 * k, 0.3 - 0.6 * k) if b_amount > 0 else None
-        frame = a if b_amount <= 0 else b if b_amount >= 1 else Image.blend(a, b, b_amount)
-
-        # --- Scene A text: hook, then the movie's name
-        out_a = 1 - ramp(t, 3.7, 4.3)
-        if out_a > 0:
-            fade_in = ramp(t, 0.4, 1.0)
-            for i, layer in enumerate(hook_layers):
-                layer.paste_on(frame, (W - layer.size[0]) // 2, hook_top + i * hook_gap + 14 * (1 - fade_in),
-                               fade_in * out_a)
-            label_a.paste_on(frame, (W - label_a.size[0]) // 2, label_y, ramp(t, 1.0, 1.6) * out_a)
-
-        # --- Scene B text: poster, quote line by line, character, movie
-        if poster_l:
-            p = ramp(t, 4.8, 5.6)
-            poster_l.paste_on(frame, (W - poster_l.size[0]) // 2, 110 - 20 * (1 - p), p)
-        for i, layer in enumerate(q_layers):
-            p = ramp(t, 5.3 + 0.45 * i, 5.8 + 0.45 * i)
-            layer.paste_on(frame, (W - layer.size[0]) // 2, q_top + i * q_gap + 14 * (1 - p), p)
-        if who_layer:
-            p = ramp(t, last_line_start + 0.7, last_line_start + 1.2)
-            who_layer.paste_on(frame, (W - who_layer.size[0]) // 2, q_end + 24 + 10 * (1 - p), p)
-        p = ramp(t, last_line_start + 1.2, last_line_start + 1.7)
-        movie_layer.paste_on(frame, (W - movie_layer.size[0]) // 2, q_end + 24 + (50 if who_layer else 0) + 10 * (1 - p), p)
-
-        # --- short fade in from black at the very start
+        i = min(2, int(t // 4))
+        frame = scene(i, t)
+        if i and t - 4 * i < 0.4:                                 # crossfade from the previous part
+            frame = Image.blend(scene(i - 1, t), frame, ramp(t, 4 * i, 4 * i + 0.4))
         start = ramp(t, 0.0, 0.4)
         return frame if start >= 1 else Image.blend(black, frame, start)
 
     _encode(out_path, draw_frame, ffmpeg)
-
-    size_bytes = Path(out_path).stat().st_size
-    if size_bytes > MAX_BYTES:                       # too big to send back: squeeze it harder
+    if Path(out_path).stat().st_size > MAX_BYTES:                 # too big to send back: squeeze it harder
         smaller = str(out_path) + ".small.mp4"
         cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", str(out_path), "-an", "-c:v", "libx264",
-               "-preset", "veryfast", "-b:v", "800k", "-maxrate", "1000k", "-bufsize", "2000k",
-               "-pix_fmt", "yuv420p", "-movflags", "+faststart", smaller]
+               "-preset", "veryfast", "-b:v", "800k", "-pix_fmt", "yuv420p", "-movflags", "+faststart", smaller]
         if subprocess.run(cmd, capture_output=True).returncode == 0:
             Path(smaller).replace(out_path)
 
@@ -274,7 +292,7 @@ def add_music(video_path, audio_path, ffmpeg="ffmpeg", start=0):
     cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", str(video_path),
            "-stream_loop", "-1", "-ss", str(start), "-i", str(audio_path),     # loop short songs
            "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
-           "-af", f"afade=t=in:st=0:d=0.6,afade=t=out:st={DURATION - 1.5}:d=1.5",
+           "-af", f"volume='if(lt(t,4),0.75,1)':eval=frame,afade=t=in:st=0:d=0.6,afade=t=out:st={DURATION - 1.5}:d=1.5",
            "-t", str(DURATION), "-movflags", "+faststart", out]
     result = subprocess.run(cmd, capture_output=True)
     if result.returncode != 0:

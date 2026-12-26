@@ -72,36 +72,34 @@ Movie: {movie['title']} ({movie['year']}). Plot summary, for context only: {movi
 
 {source}
 
-Propose up to 6 short lines of dialogue (under 25 words each) that Gen Z would find relatable or emotional.
+Propose up to 6 short two-line exchanges Gen Z would find engaging: one character says something and
+another replies immediately, in the same moment of the film.
 Rules:
-- Use the exact wording spoken in the film. Never invent, merge or "improve" a line.
-- If you are not sure a line is real, leave it out. A few correct lines beat many doubtful ones.
-- Prefer lines that make sense on their own to someone who has not seen the movie. Avoid lines that depend on character names or plot details.
-- Write each line with normal capitalization, even if the source page shows it in capital letters.
-- Name the character who says each line.
-Return JSON only, in this shape: {{"candidates": [{{"quote": "...", "character": "..."}}]}}"""
+- Exact wording from the film. Never invent, merge or pair lines from different moments.
+- Each line under 100 characters. Prefer exchanges where the reply is a surprise or hits emotionally.
+- Normal capitalization. Name each speaker.
+Return JSON only: {{"candidates": [{{"lines": [{{"character": "...", "quote": "..."}}, {{"character": "...", "quote": "..."}}]}}]}}"""
 
 
 def review_prompt(movie, candidates):
     listing = "\n".join(
-        f'{i}. "{c["quote"]}" ({c["character"]}), Wikiquote check: {c["label"]}'
+        f'{i}. ' + " / ".join(f'{x["character"]}: "{x["text"]}"' for x in c["lines"]) + f' (check: {c["label"]})'
         for i, c in enumerate(candidates))
-    return f"""You are the second reviewer for movie lines that will appear on an Instagram Reel.
+    return f"""You review two-line movie exchanges for an Instagram Reel.
 Movie: {movie['title']} ({movie['year']}). Plot summary: {movie['overview']}
-
-Candidates:
 {listing}
+For each give: doubt (true if wording or speakers may be wrong, or the second line does not directly answer
+the first; be strict), score (1-10 engagement), why (one short spoiler-free sentence), mood (one of
+{", ".join(MOODS)}), music (3 phrases of 2-3 words describing fitting background music, no artists or titles).
+Also write caption (two short spoiler-free sentences about the movie) and 8 hashtags.
+Return JSON only: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "mood": "sad", "music": ["..."]}}], "caption": "...", "hashtags": ["#..."]}}"""
 
-"Verified" means the line was found in the real Wikiquote page, "Likely" means a partial match, and
-"Unverified" means it was not found. For each candidate give:
-- doubt: true if the wording may be inexact, the speaker may be wrong, or it may not be from this movie. Be strict.
-- score: 1 to 10 for how engaging and relatable it is for Gen Z.
-- why: one short sentence on why it resonates, with no spoilers.
-- hooks: 3 different on-screen hooks, each at most 8 words, about the feeling (for example "When you're overthinking at 2am"). Make no claims about the movie.
-- mood: one of {", ".join(MOODS)}.
-- music: 3 short phrases (2 or 3 words each) describing the sound of background music that would fit this line's feeling and the style of this movie's score, such as instruments, tempo and texture (for example "slow piano", "warm strings", "sparse ambient"). Never name artists, songs or movies.
-Also write caption: exactly two short, spoiler-free sentences describing the movie, and hashtags: 8 relevant hashtags.
-Return JSON only, in this shape: {{"reviews": [{{"index": 0, "doubt": false, "score": 8, "why": "...", "hooks": ["...", "...", "..."], "mood": "sad", "music": ["slow piano", "warm strings", "sparse ambient"]}}], "caption": "...", "hashtags": ["#..."]}}"""
+
+def follows(first, second, wiki_text):
+    """True if Wikiquote has the reply on the same line as the first, or just after it."""
+    rows = [normalize(r) for r in wiki_text.splitlines() if r.strip()]
+    a, b = normalize(first), normalize(second)
+    return any(a in row and any(b in later for later in rows[i:i + 3]) for i, row in enumerate(rows))
 
 
 def suggest(movie, limit=3):
@@ -113,16 +111,22 @@ def suggest(movie, limit=3):
     proposed = ai.ask_json(propose_prompt(movie, wiki_text), temperature=0.3).get("candidates", [])
     candidates, seen = [], set()
     for c in proposed:
-        quote = str(c.get("quote", "")).strip()
-        key = normalize(quote)
-        if not quote or len(quote) > 200 or key in seen:
+        raw = c.get("lines") if isinstance(c, dict) else None
+        if not isinstance(raw, list) or len(raw) != 2:
+            continue
+        lines = [{"character": str(x.get("character", "")).strip()[:40], "text": str(x.get("quote", "")).strip()}
+                 for x in raw if isinstance(x, dict)]
+        key = " ".join(normalize(x["text"]) for x in lines)
+        if len(lines) != 2 or any(not x["text"] or len(x["text"]) > 120 for x in lines) or key in seen:
             continue
         seen.add(key)
-        score = match_score(quote, wiki_text)
-        candidates.append({"quote": quote, "character": str(c.get("character", "")).strip(),
-                           "match": score, "label": label_for(score, bool(wiki))})
+        score = min(match_score(x["text"], wiki_text) for x in lines)
+        label = label_for(score, bool(wiki))
+        if label == "Verified" and not follows(lines[0]["text"], lines[1]["text"], wiki_text):
+            label = "Likely"                       # both real, but maybe not said to each other
+        candidates.append({"lines": lines, "label": label})
     if not candidates:
-        raise ai.AIError("The AI did not find any usable lines for this movie. Try another title.")
+        raise ai.AIError("The AI did not find a usable exchange. Try again or write your own.")
 
     # Code (not the AI) decided the labels above. Pass 2: a separate AI call reviews and ranks.
     review = ai.ask_json(review_prompt(movie, candidates), temperature=0.4)
@@ -137,11 +141,8 @@ def suggest(movie, limit=3):
             score = 5.0
         doubt = bool(r.get("doubt", False))
         mood = r.get("mood") if r.get("mood") in MOODS else "relatable"
-        raw = r.get("hooks") if isinstance(r.get("hooks"), list) else []
-        hooks = list(dict.fromkeys(str(h).strip()[:80] for h in raw if str(h).strip()))[:3]
-        options.append({**c, "hooks": hooks, "ai_doubt": doubt, "ai_score": score, "mood": mood,
-                        "music_terms": clean_terms(r.get("music")),
-                        "why": str(r.get("why", "")).strip(), "hook": hooks[0] if hooks else "",
+        options.append({**c, "ai_doubt": doubt, "mood": mood,
+                        "music_terms": clean_terms(r.get("music")), "why": str(r.get("why", "")).strip(),
                         "rank": score + LABEL_BONUS[c["label"]] - (2.0 if doubt else 0.0)})
     options.sort(key=lambda o: o["rank"], reverse=True)
 

@@ -69,11 +69,14 @@ def movie_quotes(title: str, year: Optional[str] = None, movie_id: Optional[int]
         raise HTTPException(status_code=503, detail=str(e))
 
 
+class Line(BaseModel):
+    text: str = Field(min_length=1, max_length=120)
+    character: str = Field(default="", max_length=40)
+
+
 class ReelRequest(BaseModel):
     movie_id: int
-    quote: str = Field(min_length=1, max_length=220)
-    character: str = Field(default="", max_length=60)
-    hook: str = Field(default="", max_length=80)
+    lines: list[Line] = Field(min_length=2, max_length=2)     # the line and the reply
     mood: str = Field(default="relatable", max_length=20)
     music_terms: list[str] = Field(default_factory=list)
     strict_mood: bool = False          # True when you pick the mood yourself
@@ -130,9 +133,9 @@ def make_reel(req: ReelRequest):
     with tempfile.TemporaryDirectory() as tmp:               # on Vercel only temporary storage is writable
         out = Path(tmp) / "reel.mp4"
         try:
-            render.render_reel(out, title=assets["title"], year=assets["year"], quote=req.quote.strip(),
-                               character=req.character.strip(), hook=req.hook.strip(),
-                               backdrops=backdrops, poster=poster, ffmpeg=FFMPEG)
+            render.render_reel(out, title=assets["title"], year=assets["year"],
+                               lines=[line.model_dump() for line in req.lines], backdrops=backdrops,
+                               poster=poster, logo=tmdb.title_logo(req.movie_id), ffmpeg=FFMPEG)
         except render.RenderError as e:
             raise HTTPException(status_code=500, detail=f"Could not build the video: {e}")
 
